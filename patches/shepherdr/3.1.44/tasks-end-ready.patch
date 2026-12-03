@@ -76,7 +76,7 @@ index 3a3bcb5..59f29fb 100644
  
  # ---- main went red ---------------------------------------------------------------------------
 diff --git a/mods/tasks/bin/herdr_task/tick.py b/mods/tasks/bin/herdr_task/tick.py
-index c18a921..f50de1a 100644
+index c18a921..81f5d22 100644
 --- a/mods/tasks/bin/herdr_task/tick.py
 +++ b/mods/tasks/bin/herdr_task/tick.py
 @@ -18,7 +18,7 @@ from .provider import NUDGE, provider_cut, provider_error, PROVIDER_WAITS
@@ -139,7 +139,7 @@ index c18a921..f50de1a 100644
                  if not ending(t) and tidy_due(t):
                      try:
                          tidy_done(s, t, report)
-@@ -441,8 +450,84 @@ def end_done_pass(report, folder=None, pressed=False):
+@@ -441,8 +450,92 @@ def end_done_pass(report, folder=None, pressed=False):
      return [k["address"] for k in ended]
  
  
@@ -187,21 +187,29 @@ index c18a921..f50de1a 100644
 +
 +
 +def end_ready(s, t, report, told):
-+    """Ends one Ready task's agents once its ready news reached its Assistant and they have rested
-+    DONE_GRACE_MS since. An agent at work keeps them all; one at a dialog doesn't (its report is in
-+    the task). Returns the terminals it ended; "ready_ended" once none is left but a coordinator."""
-+    from .agents import asking, quiet_since
-+    at = ready_told(s, t, told)
++    """Ends one Ready task's agents, its worker's own helpers (a reviewer) first, once its ready news
++    reached its Assistant and they have rested DONE_GRACE_MS since. An agent at work keeps them all;
++    one at a dialog doesn't (its report is in the task). Returns the terminals it ended; "ready_ended"
++    once none is left but a coordinator."""
++    from .agents import asking, live_helpers, quiet_since
++    kept = t.get("ready_told") if (t.get("ready_told") or 0) >= (t.get("ready_at") or 0) else None
++    at = max(ready_told(s, t, told) or 0, kept or 0)
 +    if not at:
 +        return []
++    if at != t.get("ready_told"):
++        t["ready_told"] = at  # NEWSLOG keeps only its latest batches
++        s.dirty = True
 +    me = os.environ.get("HC_TERMINAL_ID")
-+    mine = [k for k in map(detail, live_agents(s.key(t))) if (k.get("labels") or {}).get("herdr.role") != "coordinator"]
++    helpers = [detail(k) for k in live_helpers(s.key(t))]
++    mine = helpers + [k for k in map(detail, live_agents(s.key(t))) if (k.get("labels") or {}).get("herdr.role") != "coordinator"]
 +    live = [k for k in mine if k.get("address") != me]
 +    running = [k for k in live if agent_running(k)]
-+    if not live or any(status_word(k) == "working" for k in running) or now() - max(at, quiet_since(running)) < DONE_GRACE_MS:
++    at_work = lambda k: status_word(k) == "working" and not asking(k)  # a question held on its card is a dialog
++    if not live or any(at_work(k) for k in running) or now() - max(at, quiet_since(running)) < DONE_GRACE_MS:
 +        return []
 +    # Working as the task would read without the ones at a dialog: its own background work, at work again.
-+    if task_status(t, running)[0] == "working" or task_status(t, [k for k in running if not asking(k)])[0] == "working":
++    own = [k for k in running if k not in helpers]
++    if task_status(t, own)[0] == "working" or task_status(t, [k for k in own if not asking(k)])[0] == "working":
 +        return []
 +    if not coordinator_in(t.get("space")) or any(writes_to(k) for k in running):
 +        return []
