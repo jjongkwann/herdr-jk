@@ -76,7 +76,7 @@ index 3a3bcb5..59f29fb 100644
  
  # ---- main went red ---------------------------------------------------------------------------
 diff --git a/mods/tasks/bin/herdr_task/tick.py b/mods/tasks/bin/herdr_task/tick.py
-index c18a921..e02ef52 100644
+index c18a921..f50de1a 100644
 --- a/mods/tasks/bin/herdr_task/tick.py
 +++ b/mods/tasks/bin/herdr_task/tick.py
 @@ -18,7 +18,7 @@ from .provider import NUDGE, provider_cut, provider_error, PROVIDER_WAITS
@@ -139,7 +139,7 @@ index c18a921..e02ef52 100644
                  if not ending(t) and tidy_due(t):
                      try:
                          tidy_done(s, t, report)
-@@ -441,8 +450,65 @@ def end_done_pass(report, folder=None, pressed=False):
+@@ -441,8 +450,84 @@ def end_done_pass(report, folder=None, pressed=False):
      return [k["address"] for k in ended]
  
  
@@ -163,29 +163,47 @@ index c18a921..e02ef52 100644
 +
 +
 +def ready_told(s, t, told):
-+    """When its latest ready news reached its space's Assistant (told: news_told()), or None."""
++    """When its latest ready news reached its space's Assistant (told: news_told()), or None. Its ref
++    says which task: a prefix is unique on this machine. A batch is one space's, but names only its
++    first line's folder."""
 +    from .settings import bare
-+    tag = f'<herdr-news task="{s.ref(t)}" event="ready">'
-+    folder, space = os.path.basename(s.loc["folder"]), bare(t.get("space") or "")
++    tag, space = f'<herdr-news task="{s.ref(t)}" event="ready">', bare(t.get("space") or "")
 +    return next((e["at"] for e in reversed(told) if isinstance(e, dict) and (e.get("at") or 0) >= (t.get("ready_at") or 0)
-+                 and e.get("folder") == folder and e.get("space") == space
-+                 and any(str(x).startswith(tag) for x in e.get("lines") or [])), None)
++                 and e.get("space") == space and any(str(x).startswith(tag) for x in e.get("lines") or [])), None)
++
++
++def writes_to(k):
++    """The person writes to this agent (news.typing()). At a dialog its screen's choices ("❯ 1. Yes")
++    read as typed text, so only its chat box counts then."""
++    from .agents import asking
++    from .news import TYPING, TYPING_KEEP_MS
++    if not asking(k):
++        return bool(typing(k["address"], k))
++    try:
++        at = int((k.get("labels") or {}).get(TYPING) or 0)
++    except ValueError:
++        at = 0
++    return bool(at) and now() - at < TYPING_KEEP_MS
 +
 +
 +def end_ready(s, t, report, told):
 +    """Ends one Ready task's agents once its ready news reached its Assistant and they have rested
-+    DONE_GRACE_MS since. Returns the terminals it ended."""
-+    from .agents import quiet_since
++    DONE_GRACE_MS since. An agent at work keeps them all; one at a dialog doesn't (its report is in
++    the task). Returns the terminals it ended; "ready_ended" once none is left but a coordinator."""
++    from .agents import asking, quiet_since
 +    at = ready_told(s, t, told)
 +    if not at:
 +        return []
 +    me = os.environ.get("HC_TERMINAL_ID")
-+    live = [detail(k) for k in live_agents(s.key(t))]
-+    live = [k for k in live if k.get("address") != me and (k.get("labels") or {}).get("herdr.role") != "coordinator"]
++    mine = [k for k in map(detail, live_agents(s.key(t))) if (k.get("labels") or {}).get("herdr.role") != "coordinator"]
++    live = [k for k in mine if k.get("address") != me]
 +    running = [k for k in live if agent_running(k)]
-+    if not live or task_status(t, running)[0] == "working" or now() - max(at, quiet_since(running)) < DONE_GRACE_MS:
++    if not live or any(status_word(k) == "working" for k in running) or now() - max(at, quiet_since(running)) < DONE_GRACE_MS:
 +        return []
-+    if not coordinator_in(t.get("space")) or any(typing(k["address"], k) for k in running):
++    # Working as the task would read without the ones at a dialog: its own background work, at work again.
++    if task_status(t, running)[0] == "working" or task_status(t, [k for k in running if not asking(k)])[0] == "working":
++        return []
++    if not coordinator_in(t.get("space")) or any(writes_to(k) for k in running):
 +        return []
 +    refresh_sessions(s, t, live)
 +    ended = []
@@ -194,9 +212,10 @@ index c18a921..e02ef52 100644
 +            stop_note("end-ready", task=s.ref(t), terminal=k["address"], status=status_word(k))
 +            ended.append(k)
 +    if ended:
++        report.setdefault("ended_ready", []).append({"task": s.ref(t), "terminals": [k["address"] for k in ended]})
++    if len(ended) == len(mine):
 +        t["ready_ended"] = now()
 +        s.dirty = True
-+        report.setdefault("ended_ready", []).append({"task": s.ref(t), "terminals": [k["address"] for k in ended]})
 +    return ended
 +
 +
