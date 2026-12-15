@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import { H, DAY, capsuleReset } from '../mods/omarchy-ai-usage/time.js';
 
 // `system.platform` is what Herdr's os.platform() says ("linux" unless given); `system.security`
-// answers each `security` call with an { code, stdout } (or throws, as exec does when it can't run).
+// answers each `security` call with an { code, stdout } (or throws, as exec does when it can't run);
+// `system.exec(command, args, options)` answers every other command.
 // `host` adds or replaces what main.js gets (elements, props, theme) for render tests.
 function usageHarness(files = {}, response = {}, status = 200, homeDir = '/home/test', system = {}, host = {}) {
   const state = new Map();
@@ -16,8 +17,9 @@ function usageHarness(files = {}, response = {}, status = 200, homeDir = '/home/
     capsuleReset,
     createHash,
     platform: () => system.platform ?? 'linux',
-    exec: async (command, args) => {
+    exec: async (command, args, options = {}) => {
       commands.push([command, ...args]);
+      if (command !== '/usr/bin/security' && system.exec) return system.exec(command, args, options);
       if (command !== '/usr/bin/security' || !system.security) throw new Error(`${command}: not found`);
       return { stderr: '', ...system.security(args) };
     },
@@ -121,6 +123,100 @@ test('Copilot excludes unlimited and unknown quotas', async () => {
   ]);
   assert.equal(h.requests[0].url, 'https://api.github.com/copilot_internal/user');
   assert.equal(h.requests[0].headers.Authorization, 'token copilot-token');
+});
+
+const agyUsage = JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups: [
+  { name: 'Claude and GPT models', description: 'Models within this group: Claude Opus 5.5, Claude Sonnet 5.5', buckets: [
+    { id: '3p-weekly', window: 'weekly', remaining_fraction: 1 },
+    { id: '3p-5h', window: '5h', remaining_fraction: 0.75, reset_time: '2026-12-15T05:00:00Z' },
+  ] },
+  { name: 'Gemini Models', description: 'Models within this group: Gemini 4 Neon, Gemini 4 Carbon', buckets: [
+    { id: 'gemini-weekly', window: 'weekly', remaining_fraction: 0.6098, reset_time: '2026-12-15T04:50:53Z' },
+    { id: 'gemini-5h', window: '5h', remaining_fraction: 0.9793, reset_time: '2026-12-15T05:35:16Z' },
+    { id: 'other', window: 'daily', remaining_fraction: 0.5 },
+  ] },
+] } } });
+
+test('Antigravity reads agy usage: 5h and 7d for the model in use first, then the other group', async () => {
+  const calls = [];
+  const h = usageHarness({}, {}, 200, undefined, {
+    exec: async (cmd, args, opts) => { calls.push([cmd, args[0], opts.on]); return { code: 0, stdout: `${agyUsage}\n{"model":"Gemini 4 Neon (High)"}\n`, stderr: '' }; },
+  });
+  const [src] = await h.route(agent('antigravity'));
+  assert.deepEqual([src.id, src.provider, src.from], ['antigravity.local', 'antigravity', { antigravity: null }]);
+  await h.refreshOne(src);
+  assert.deepEqual(h.state.get('omarchy-ai-usage.antigravity.local').windows, [
+    { short: '5h', long: 'Gemini 5-hour limit', span: 5 * H, used: 2, resets_at: '2026-12-15T05:35:16Z' },
+    { short: '7d', long: 'Gemini weekly limit', span: 7 * DAY, used: 39, resets_at: '2026-12-15T04:50:53Z' },
+    { short: '5h Claude', long: 'Claude and GPT 5-hour limit', span: 5 * H, used: 25, resets_at: '2026-12-15T05:00:00Z' },
+    { short: '7d Claude', long: 'Claude and GPT weekly limit', span: 7 * DAY, used: 0, resets_at: null },
+  ]);
+  assert.deepEqual(calls, [['bash', '-lc', null]]);
+  assert.equal(h.requests.length, 0);
+});
+
+test('Antigravity on another machine asks agy there, and keeps agy order without settings', async () => {
+  const on = [];
+  const h = usageHarness({}, {}, 200, undefined, {
+    exec: async (cmd, args, opts) => { on.push(opts.on); return { code: 0, stdout: `${agyUsage}\n`, stderr: '' }; },
+  });
+  const [src] = await h.route({ ...agent('antigravity'), terminal: 'remote/t2' });
+  assert.deepEqual([src.id, src.from], ['antigravity.remote', { antigravity: 'remote' }]);
+  await h.refreshOne(src);
+  assert.deepEqual(on, ['remote']);
+  assert.deepEqual(h.state.get('omarchy-ai-usage.antigravity.remote').windows.map(w => [w.short, w.used]),
+    [['5h', 25], ['7d', 0], ['5h Gemini', 2], ['7d Gemini', 39]]);
+});
+
+test('Antigravity failures keep the last numbers and say why', async () => {
+  let result = { code: 127, stdout: '', stderr: 'bash: agy: command not found' };
+  const h = usageHarness({}, {}, 200, undefined, { exec: async () => result });
+  const src = (await h.route({ ...agent('antigravity'), terminal: 'remote/t2' }))[0];
+  const previous = { fetched: '2026-12-01T00:00:00Z', windows: [{ used: 20 }] };
+  h.state.set('omarchy-ai-usage.antigravity.remote', previous);
+  await h.refreshOne(src);
+  assert.match(h.state.get('omarchy-ai-usage.antigravity.remote').error, /agy not found on remote/);
+  assert.deepEqual(h.state.get('omarchy-ai-usage.antigravity.remote').windows, previous.windows);
+  result = { code: 1, stdout: '', stderr: 'not signed in' };
+  await h.refreshOne(src);
+  assert.match(h.state.get('omarchy-ai-usage.antigravity.remote').error, /agy usage failed: not signed in/);
+});
+
+// The shape agy 1.5.25 prints: the groups name their models unlike settings.json, and a window no one
+// has used yet resets at 1970-01-01.
+const agyToday = JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups: [
+  { name: 'Gemini Models', description: 'Models within this group: Gemini Neon, Gemini Carbon', buckets: [
+    { id: 'gemini-weekly', window: 'weekly', remaining_fraction: 0.8613, reset_time: '2026-12-24T09:44:44Z' },
+    { id: 'gemini-5h', window: '5h', remaining_fraction: 1, reset_time: '2026-12-23T08:37:23Z' },
+  ] },
+  { name: 'Claude and GPT models', description: 'Models within this group: Claude Opus 5.5, Claude Sonnet 5.5', buckets: [
+    { id: '3p-weekly', window: 'weekly', remaining_fraction: 1, reset_time: '1970-01-01T00:00:00Z' },
+    { id: '3p-5h', window: '5h', remaining_fraction: 0.5, reset_time: '1970-01-01T00:00:00Z' },
+  ] },
+] } } });
+
+test('Antigravity picks the group by the model\'s first word, and a 1970 reset is none', async () => {
+  let model = 'Gemini 4 Argon (Medium)';
+  const h = usageHarness({}, {}, 200, undefined, { exec: async () => ({ code: 0, stdout: `${agyToday}\n{"model":"${model}"}`, stderr: '' }) });
+  const [src] = await h.route(agent('antigravity'));
+  await h.refreshOne(src);
+  assert.deepEqual(h.state.get('omarchy-ai-usage.antigravity.local').windows.map(w => [w.short, w.used, w.resets_at]),
+    [['5h', 0, '2026-12-23T08:37:23Z'], ['7d', 14, '2026-12-24T09:44:44Z'], ['5h Claude', 50, null], ['7d Claude', 0, null]]);
+  model = 'GPT-OSS 120B (Medium)';
+  await h.refreshOne(src);
+  assert.deepEqual(h.state.get('omarchy-ai-usage.antigravity.local').windows.map(w => w.short), ['5h', '7d', '5h Gemini', '7d Gemini']);
+});
+
+test('Antigravity on a Windows Herdr runs agy itself, not WSL bash, and reads its settings file', async () => {
+  const calls = [];
+  const h = usageHarness({ '/home/test/.gemini/antigravity-cli/settings.json': { model: 'Claude Opus 5.5 (Thinking)' } }, {}, 200, undefined, {
+    platform: 'windows',
+    exec: async (cmd, args) => { calls.push([cmd, ...args]); return { code: 0, stdout: `${agyToday}\r\n`, stderr: '' }; },
+  });
+  const [src] = await h.route(agent('antigravity'));
+  await h.refreshOne(src);
+  assert.deepEqual(calls, [['agy', 'usage', '--json']]);
+  assert.deepEqual(h.state.get('omarchy-ai-usage.antigravity.local').windows.map(w => w.short), ['5h', '7d', '5h Gemini', '7d Gemini']);
 });
 
 test('failed credentials preserve last fetched usage without making requests', async () => {
@@ -301,22 +397,18 @@ test('settings.json claude_labels names a Claude profile outright', async () => 
   assert.equal((await route(agent('claude'), '/home/test/.claude-other'))[0].label, 'Other');
 });
 
-test('logged-in agents show whatever the tab holds, and agy reads its saved quota', async () => {
-  const later = new Date(Date.now() + 3600e3).toISOString();
+test('logged-in agents show whatever the tab holds, and agy shows where it is set up', async () => {
   const h = usageHarness({
     '/home/test/.codex/auth.json': { tokens: { access_token: 'codex-token', account_id: 'account' } },
-    '/home/test/.gemini/antigravity-cli/quota-cache.json': { quota: {
-      'gemini-5h': { remaining_fraction: 0.75, reset_time: later },
-      'gemini-weekly': { remaining_fraction: 0.5, reset_time: '2020-01-01T00:00:00Z' },
-    } },
-  });
+    '/home/test/.gemini/antigravity-cli/settings.json': { model: 'Gemini 4 Argon (Medium)' },
+  }, {}, 200, undefined, { exec: async () => ({ code: 0, stdout: `${agyToday}\n`, stderr: '' }) });
   const programs = ['claude', 'codex', 'antigravity', 'copilot'].map(key => ({ key, name: key, icon: null, tint: false }));
   const sources = await h.always(programs);
   // No Claude login file here, so Claude is left out.
-  assert.deepEqual(sources.map(s => s.id), ['codex', 'antigravity']);
+  assert.deepEqual(sources.map(s => s.id), ['codex', 'antigravity.local']);
   await h.refreshOne(sources[1]);
-  const windows = h.state.get('omarchy-ai-usage.antigravity').windows;
-  assert.deepEqual(windows.map(w => [w.short, w.used]), [['5h', 25], ['7d', 0]]);
+  const windows = h.state.get('omarchy-ai-usage.antigravity.local').windows;
+  assert.deepEqual(windows.slice(0, 2).map(w => [w.short, w.used]), [['5h', 0], ['7d', 14]]);
   assert.equal(h.requests.length, 0);
 });
 
