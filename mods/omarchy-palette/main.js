@@ -9,6 +9,7 @@ import { View, div, svg } from "gpui-kit";
 import { requestClose } from "./close.js";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { commands, layouts, keys, run, theme, props, closeOverlay, openOverlay, shared, window as win } from "herdr";
+import { keyOf } from "./key-of.js";
 
 // The list keeps one height while you move: rows and group titles have fixed
 // heights, and the window shows as many as fit in LIST_H.
@@ -51,8 +52,8 @@ const NAMED = [
   ["window.minimize", {}, "Window", "Minimize window", ""],
   ["window.maximize", {}, "Window", "Maximize window", "restore"],
   ["window.close", {}, "Window", "Close window", "quit"],
-  ["app.settings", {}, "App", "Settings", "preferences options config look font theme sound"],
-  ["app.help", {}, "App", "Keys", "keybindings shortcuts help"],
+  ["app.settings", {}, "App", "Settings", "preferences options config look font theme sound layout spacing gaps borders hide show compact line height scroll"],
+  ["app.help", {}, "App", "Keyboard shortcuts", "keys keybindings change rebind edit help"],
   ["app.welcome", {}, "App", "Welcome", "intro start onboarding"],
   ["app.whats_new", {}, "App", "What's new", "release changes news update"],
   ["app.reset", {}, "App", "Reset to the default screen", "escape hatch broken restore"],
@@ -95,14 +96,6 @@ function entries() {
     list.push({ name: c.name, args: {}, ...titleOf(c.name), words: c.about });
   }
   return list.map((e) => ({ ...e, id: `${e.name}:${JSON.stringify(e.args)}` }));
-}
-
-// The key bound to an entry: `name` or `name:value` in keys.json.
-function keyOf(e, bound) {
-  const v = Object.values(e.args)[0];
-  const want = v === undefined ? e.name : `${e.name}:${v}`;
-  const k = bound.find((b) => b.section === "global" && b.action === want);
-  return k ? k.keys : null;
 }
 
 // "ctrl-shift-p" -> ["ctrl", "shift", "p"]; "ctrl--" -> ["ctrl", "-"].
@@ -247,7 +240,7 @@ export default class Palette extends View {
       if (head && visible(title, row)) list.push(place(h_flex(), title, row).px(14).pb(4).items_end().text_size(11).font_semibold().text_color(t.dim).child(r.head));
       if (!visible(row, row + ROW_H)) return;
       const on = i === this.at;
-      const k = keyOf(r.e, bound);
+      const k = keyOf(r.e, bound, shared("layout") ?? "main");
       list.push(
         place(h_flex(), row, row + ROW_H)
           .id(`pl-${i}`)

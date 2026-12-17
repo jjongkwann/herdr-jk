@@ -47,6 +47,8 @@ These upstream features were merged by the recent tasks and fitted to the change
 - **Closing the last tab keeps the space.** Closing a space's last tab or pane from the tab strip, a pane header, the agents list, the palette, `super-w`, `ctrl-shift-w` or `ctrl-shift-x` first opens a shell in its latest folder, so the space stays open. Close space still removes it. Typing `exit`, a terminal ended from outside Herdr, an agent shown as Chat ending by itself, the Close buttons inside a Shepherdr chat and Close in a tab's or pane's right-click menu (Herdr's own menu) still close the space.
 - **Settings labels stay on one line.** Settings' buttons and steppers never wrap their labels, and a long font name is cut short and shown whole on hover.
 - **Edge fades on the folded rail.** On the folded sidebar, the spaces and agents lists scroll with the wheel and fade at an edge that has more beyond it, instead of showing a scroll bar.
+- **Layout and Terminal settings.** Settings > Layout sets the gaps, bar heights, terminal padding, borders and corners, and which parts show (top bar, AI usage, tabs, the sidebar and its lists and buttons); **More room** makes gaps, bars and frames smaller at once, and Reset puts every switch back. The layout as written stays the default: 8px gaps, 1px frames and 12px rounded corners. Settings > Terminal sets line height, letter spacing, scroll speed, minimum contrast, ligatures, the scrollbar, copy on select and whether programs may copy. Shortcuts, under the pages in Settings' list, opens the Keybindings list.
+- **A shortcut editor.** Click a key in the Keybindings list (`super-k`) to change it or switch it off: press the new keys, then Save or Enter. It warns when the key is already taken, when terminal programs use it, or when the desktop may take a Super key, and Undo last change reverts the last 50 changes one by one. Actions with no key are listed under Without a key, with "Add a key". A numbered run like `alt-1…9` opens into single rows when clicked. The command palette shows the key that works in this layout next to each entry.
 - **Terminal IDs on hover.** Agent rows, sub-agent rows and tabs show their terminal IDs (`t7`, or `vps/t7` on another machine) in their tooltips. An agent row on another machine still names the machine.
 
 ### Mods it expects
@@ -161,6 +163,8 @@ These are the keys in [`keys.json`](keys.json). They work only in the Omarchy la
 | `ctrl-shift-m` | Open the mod manager |
 
 Moving between panes is Herdr's own default, `super-alt` arrows; this repo doesn't bind it.
+
+To change a key, open the Keybindings list (`super-k`), click the key and press the new one. It says what else already uses the key, and Undo last change puts the old key back. The change is written to `~/.config/herdr-app/keys.json`.
 
 ## What is inside
 
