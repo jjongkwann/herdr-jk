@@ -1,9 +1,9 @@
 Subject: Tasks: a Ready task's worker and reviewer terminals end, quietly, about a minute after its ready news reached the space's Assistant and its agent is at rest (kept with no Assistant, while it reads Working, while the person writes to it); GitHub news on its pull request resumes the ended worker's session
 Owner: shepherdr
-Versions: >=3.1.44
+Versions: >=3.1.46
 
 diff --git a/mods/tasks/bin/herdr_task/ghnews.py b/mods/tasks/bin/herdr_task/ghnews.py
-index 3a3bcb5..59f29fb 100644
+index a714504..5a6259a 100644
 --- a/mods/tasks/bin/herdr_task/ghnews.py
 +++ b/mods/tasks/bin/herdr_task/ghnews.py
 @@ -9,7 +9,7 @@ from .base import now
@@ -36,8 +36,8 @@ index 3a3bcb5..59f29fb 100644
      pr = t.get("pr")
      if t["state"] != "ready" or not pr or not v or v.get("state") != "OPEN":
          return
-@@ -121,7 +129,7 @@ def pr_news(s, t, v, report):
-                 else f"{head}:behind" if v.get("mergeStateStatus") == "BEHIND" else None)
+@@ -129,7 +137,7 @@ def pr_news(s, t, v, report):
+         conflict = f"{head}:queue"
      # A new failure or conflict goes to its agent at once: the task stays Working, never Needs you first.
      new = (mark and mark != w.get("failed")) or (conflict and conflict != w.get("conflict"))
 -    if (now() - (w.get("checked") or 0) < PR_NEWS_EVERY and not new) or not resting(s, t):
@@ -45,7 +45,7 @@ index 3a3bcb5..59f29fb 100644
          pr["watch"] = w
          return
      w["checked"] = now()
-@@ -177,8 +185,9 @@ def pr_news(s, t, v, report):
+@@ -197,8 +205,9 @@ def held_by_base(s, t, v):
  
  
  def pr_deliver(s, t, report):
@@ -57,7 +57,7 @@ index 3a3bcb5..59f29fb 100644
      pr = t.get("pr") or {}
      n = pr.get("news")
      if not n:
-@@ -188,12 +197,15 @@ def pr_deliver(s, t, report):
+@@ -208,12 +217,15 @@ def pr_deliver(s, t, report):
          s.dirty = True
          return
      k = resting(s, t)
@@ -76,28 +76,28 @@ index 3a3bcb5..59f29fb 100644
  
  # ---- main went red ---------------------------------------------------------------------------
 diff --git a/mods/tasks/bin/herdr_task/tick.py b/mods/tasks/bin/herdr_task/tick.py
-index c18a921..81f5d22 100644
+index 129c405..acced70 100644
 --- a/mods/tasks/bin/herdr_task/tick.py
 +++ b/mods/tasks/bin/herdr_task/tick.py
-@@ -18,7 +18,7 @@ from .provider import NUDGE, provider_cut, provider_error, PROVIDER_WAITS
+@@ -19,7 +19,7 @@ from .provider import NUDGE, provider_cut, provider_error, PROVIDER_WAITS
  from .sessions import find_lost_logs, refresh_sessions, session_of
- from .github import (already_merged, BEHIND, CHECKS_NEVER, checks_missing, checks_since, drop_branch, expected_checks, finish, github, merged_here, needs_approval, note_checks, pr_merged, pr_pending, pr_problem,
-                      pr_view, pr_wait, queue_entry, queue_merge, tidy_done, tidy_due, update_main, watch_main)
+ from .github import (already_merged, BEHIND, CHECKS_NEVER, checks_missing, checks_since, drop_branch, merge_checks, expected_checks, finish, github, merged_here, needs_approval, note_checks, pr_for_branch, pr_merged, pr_pending, pr_problem,
+                      pr_view, pr_wait, queue_dropped_why, queue_entry, queue_merge, queue_refusal, unqueue, tidy_done, tidy_due, update_main, watch_main)
 -from .launch import default_space
 +from .launch import coordinator_in, default_space
  from .store import locate, read_list, Store, store_files
  from .queues import machine_hold, refresh_ext, running_count, set_hold, waiting_ext, waiting_for
  from .archive import archive_pass
-@@ -27,7 +27,7 @@ from .output import progress_clock, say
+@@ -28,7 +28,7 @@ from .output import progress_clock, say
  from .commands import back_to_work, begin, merge_now, MERGE_FAILED
  from .news import news_pass, typing
  from .takeover import cant_go_on, takeover
--from .ghnews import main_pass, pr_deliver, pr_news
-+from .ghnews import main_pass, pr_deliver, pr_news, ready_ended
+-from .ghnews import held_by_base, main_pass, pr_deliver, pr_news
++from .ghnews import held_by_base, main_pass, pr_deliver, pr_news, ready_ended
+ from .systemic import dropped, systemic_pass
  from .scheduler import SCHEDULER
- from .revive import revive_pass
- 
-@@ -375,8 +375,9 @@ def lost_logs_pass(report, folder=None):
+ from .revive import NEEDS_RESUME, revive_pass
+@@ -464,8 +464,9 @@ def lost_logs_pass(report, folder=None):
  # ---- Done tasks end their agents (as Shepherdr) -----------------------------------------------
  # A Done task's worker and reviewer terminals end (their shells too) once the final news went
  # and its agent is quiet; their sessions stay recorded on the task, so `resume` brings one back
@@ -109,7 +109,7 @@ index c18a921..81f5d22 100644
  
  DONE_GRACE_MS = 60000          # the done news and the agent's last words go first
  DONE_WORKING_MS = 15 * 60000   # an agent still working this long after Done ends anyway
-@@ -416,18 +417,26 @@ def end_done(s, t, report, pressed=False):
+@@ -505,18 +506,26 @@ def end_done(s, t, report, pressed=False):
  def end_done_pass(report, folder=None, pressed=False):
      """Every Done task here with agents left ends them (end_done()), and once none is left its
      worktree goes (tidy_done(), SHEP-161). Cheap when nothing's left: a task is looked at once after
@@ -139,11 +139,11 @@ index c18a921..81f5d22 100644
                  if not ending(t) and tidy_due(t):
                      try:
                          tidy_done(s, t, report)
-@@ -441,8 +450,92 @@ def end_done_pass(report, folder=None, pressed=False):
+@@ -530,8 +539,92 @@ def end_done_pass(report, folder=None, pressed=False):
      return [k["address"] for k in ended]
  
  
-+# ---- Ready tasks end their agents too (HJK-48: patches/shepherdr/3.1.44/tasks-end-ready) ------------
++# ---- Ready tasks end their agents too (HJK-48: patches/shepherdr/3.1.46/tasks-end-ready) ------------
 +# A Ready task's worker and reviewer terminals end as a Done task's do, once its ready news reached
 +# its space's Assistant (news_pass's sent lines, home.NEWSLOG) and its agents have been at rest for
 +# DONE_GRACE_MS: what it did is in the task. Not while it reads Working (its own background work, at

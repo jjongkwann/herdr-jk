@@ -1,26 +1,26 @@
 Subject: Tasks: an agy worker gets its brief after -i (agy refuses a bare prompt), and its model, effort and permission flags
 Owner: shepherdr
-Versions: >=3.1.44
+Versions: >=3.1.46
 
 diff --git a/mods/tasks/bin/herdr_task/launch.py b/mods/tasks/bin/herdr_task/launch.py
-index 201a2d6..eb62963 100644
+index 367e2e7..ca26931 100644
 --- a/mods/tasks/bin/herdr_task/launch.py
 +++ b/mods/tasks/bin/herdr_task/launch.py
-@@ -801,7 +801,8 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
+@@ -982,7 +982,8 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
      if not role:
          cmd = own_argv(cmd, folder_for(s, task))
      if message:
 -        cmd = cmd + [message]
 +        # Antigravity CLI takes a prompt only after a flag (-i: the session stays open after it, as the others').
 +        cmd = cmd + (["-i", message] if agent_key(argv) == "agy" else [message])
+     if setup and not role:
+         cmd = setup_argv(s, task, setup, cmd)
      labels = ["--label", f"herdr.task={key}", "--label", f"herdr.task.space={bare(space)}",
-               "--label", f"herdr.agent={agent_key(argv)}"]
-     ctab = coordinator_tab(parent)
 diff --git a/mods/tasks/bin/herdr_task/settings.py b/mods/tasks/bin/herdr_task/settings.py
-index 85a575c..3d08943 100644
+index c32c3b7..3e1b33e 100644
 --- a/mods/tasks/bin/herdr_task/settings.py
 +++ b/mods/tasks/bin/herdr_task/settings.py
-@@ -197,9 +197,26 @@ def argv_for(pick):
+@@ -206,6 +206,19 @@ def argv_for(pick):
          elif perm:
              a += ["-s", "workspace-write", "-a", "on-request"]
          return a
@@ -38,6 +38,10 @@ index 85a575c..3d08943 100644
 +            a += ["--mode", AGY_MODES[perm]]
 +        return a
      return [agent] if agent else None
+ 
+ 
+@@ -243,6 +256,10 @@ def argv_perm(argv):
+     return None
  
  
 +# A permission mode as Antigravity CLI's --mode says it (full access: --dangerously-skip-permissions).

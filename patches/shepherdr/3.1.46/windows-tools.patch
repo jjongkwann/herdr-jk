@@ -1,9 +1,9 @@
 Subject: herdr-artifact and herdr-secret on a Windows machine
 Owner: shepherdr
-Versions: >=3.1.44
+Versions: >=3.1.46
 
 diff --git a/bin/herdr-secret b/bin/herdr-secret
-index 83d6cdc..5a5ea89 100755
+index 198eaa3..b616d33 100755
 --- a/bin/herdr-secret
 +++ b/bin/herdr-secret
 @@ -25,9 +25,9 @@ The ask is a label on the agent's own terminal, herdr.secret.ask.<NAME>=<why>: e
@@ -77,9 +77,9 @@ index 83d6cdc..5a5ea89 100755
 +
 +WINDOWS = os.name == "nt"
  HOME = os.path.expanduser("~")
- # ---- SHEP: Shepherdr's own folders (a copy of herdr_task/layout.py's PY; test/test_layout.py checks it) ----
- def SHEP(rel, _t={'.herdr/shepherdr.json': ('config', 'settings.json'), '.herdr/model-picks.json': ('config', 'model-picks.json'), '.herdr/tasks': ('data', 'tasks'), '.herdr/artifacts': ('data', 'artifacts'), '.herdr/vault.json': ('data', 'secrets/vault.json'), '.herdr/secret-remote': ('data', 'secrets/remote'), '.herdr/tools.json': ('data', 'tools.json'), '.herdr/shepherdr': ('state', 'service'), '.herdr/browser': ('state', 'browser'), '.herdr/secret-drop': ('state', 'secret-drop'), '.herdr/secret-served': ('state', 'secret-served'), '.herdr/cli-check.json': ('state', 'cli-check.json'), '.herdr/machine-hold.json': ('state', 'machine-hold.json')}):
-@@ -90,8 +134,10 @@ VAULT = os.environ.get("HERDR_SECRET_VAULT") or SHEP(".herdr/vault.json")
+ # GitHub #1117: a herdr-core started by launchd or systemd hands what it runs (hc exec --on from another machine) a bare
+ # PATH (/usr/bin:/bin), so hc, gh and the agents' CLIs wouldn't be found. When hc isn't on it, their usual folders go
+@@ -97,8 +141,10 @@ VAULT = os.environ.get("HERDR_SECRET_VAULT") or SHEP(".herdr/vault.json")
  # while no machine is named as the main one (SECRETS_DOC).
  REMOTE_MARK = SHEP(".herdr/secret-remote")
  # herdr-core's state here: core.json (this machine's id and name) and docs.json (its documents).
@@ -91,7 +91,7 @@ index 83d6cdc..5a5ea89 100755
  SECRETS_DOC = "shepherdr.secrets"
  # herdr-secret on another machine, wherever it was installed there (PATH there may not have it).
  THERE = ('for b in "$HOME/.local/bin/herdr-secret" "${HERDR_APP_HOME:-$HOME/.config/herdr-app}/bin/herdr-secret" '
-@@ -212,6 +258,66 @@ def hc_json(*args):
+@@ -219,6 +265,66 @@ def hc_json(*args):
          return None
  
  
@@ -158,7 +158,7 @@ index 83d6cdc..5a5ea89 100755
  def parent_pid(pid):
      try:
          with open(f"/proc/{pid}/stat") as f:
-@@ -226,8 +332,47 @@ def parent_pid(pid):
+@@ -233,8 +339,47 @@ def parent_pid(pid):
          return 0
  
  
@@ -206,7 +206,7 @@ index 83d6cdc..5a5ea89 100755
      for _ in range(64):
          pid = parent_pid(pid)
          if pid <= 1 or pid in out:
-@@ -250,7 +395,10 @@ def me():
+@@ -257,7 +402,10 @@ def me():
      return {"address": tid, "labels": t.get("labels") or {}, "parent": t.get("parent")}
  
  
@@ -218,7 +218,7 @@ index 83d6cdc..5a5ea89 100755
  
  
  def space_of_pane(pane, machine):
-@@ -489,8 +637,121 @@ def values(names, list_only=False):
+@@ -496,8 +644,121 @@ def values(names, list_only=False):
      return fetch(t["address"], "list" if list_only else ",".join(names))
  
  
@@ -340,7 +340,7 @@ index 83d6cdc..5a5ea89 100755
      os.makedirs(DROP, exist_ok=True)
      os.chmod(DROP, 0o700)
      nonce = tokens.token_hex(16)
-@@ -522,6 +783,11 @@ def fetch(tid, what):
+@@ -529,6 +790,11 @@ def fetch(tid, what):
          except OSError:
              pass
          subprocess.run(["hc", "label", tid, f"{WANT}="], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -352,7 +352,7 @@ index 83d6cdc..5a5ea89 100755
      if not buf.endswith(b"\n"):
          raise Fail("The main machine didn't answer: is Herdr open there with its Tasks tab bar? Try again in a moment.")
      try:
-@@ -574,7 +840,10 @@ def serve(address):
+@@ -581,7 +847,10 @@ def serve(address):
      script = ('for f in "${SHEPHERDR_HOME:-/nonexistent}/state/secret-drop/$1" '
                '"${XDG_STATE_HOME:-$HOME/.local/state}/shepherdr/secret-drop/$1" "$HOME/.herdr/secret-drop/$1"; '
                'do [ -p "$f" ] && exec cat > "$f"; done; exit 3')
@@ -364,7 +364,7 @@ index 83d6cdc..5a5ea89 100755
                         input=body, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
      if r.returncode != 0:
          raise Fail(f"Couldn't answer {address}: {r.stderr.decode(errors='replace').strip() or r.returncode}")
-@@ -630,11 +899,18 @@ def cmd_run(names, argv):
+@@ -637,11 +906,18 @@ def cmd_run(names, argv):
      found = values(names)["values"]
      env = dict(os.environ)
      env.update(found)
@@ -384,7 +384,7 @@ index 83d6cdc..5a5ea89 100755
          signal.signal(sig, lambda s, _f: p.send_signal(s))
      ts = [threading.Thread(target=pump, args=(p.stdout, sys.stdout, Masker(found)), daemon=True),
            threading.Thread(target=pump, args=(p.stderr, sys.stderr, Masker(found)), daemon=True)]
-@@ -676,9 +952,26 @@ def cmd_env(names, path):
+@@ -683,9 +959,26 @@ def cmd_env(names, path):
      keep += [f"{n}={dotenv(v)}" for n, v in found.items()]
      tmp = f"{path}.{os.getpid()}.tmp"
      fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -414,7 +414,7 @@ index 83d6cdc..5a5ea89 100755
      say(f"Wrote {', '.join(found)} to {os.path.basename(path)} (only you can read it; git ignores it). "
          "Never print or open it in a tool that shows its contents; remove it with a plain rm.")
 diff --git a/mods/artifacts/bin/herdr-artifact b/mods/artifacts/bin/herdr-artifact
-index ae073f5..2f51ca1 100755
+index 5a9e462..9e00957 100755
 --- a/mods/artifacts/bin/herdr-artifact
 +++ b/mods/artifacts/bin/herdr-artifact
 @@ -18,7 +18,6 @@ mod with `herdr-app check`, so a broken artifact never reaches the person.
@@ -476,8 +476,8 @@ index ae073f5..2f51ca1 100755
 +WINDOWS = os.name == "nt"
  VERSION = "1"
  HOME = os.path.expanduser("~")
- # ---- SHEP: Shepherdr's own folders (a copy of herdr_task/layout.py's PY; test/test_layout.py checks it) ----
-@@ -98,6 +142,10 @@ ALLOWED = {".js", ".mjs", ".json", ".svg", ".png", ".jpg", ".jpeg", ".gif", ".we
+ # GitHub #1117: a herdr-core started by launchd or systemd hands what it runs (hc exec --on from another machine) a bare
+@@ -105,6 +149,10 @@ ALLOWED = {".js", ".mjs", ".json", ".svg", ".png", ".jpg", ".jpeg", ".gif", ".we
  SKIP = {"jsconfig.json", "gpui-kit.d.ts", "herdr.d.ts", "artifact.js", "artifact-main.js", "artifact-markup.js", ".version"}
  
  
@@ -488,7 +488,7 @@ index ae073f5..2f51ca1 100755
  class Fail(Exception):
      pass
  
-@@ -127,13 +175,16 @@ def locate(path):
+@@ -134,13 +182,16 @@ def locate(path):
      if len(lines) == 2:
          common, top = lines
          main = common[:-5] if common.endswith("/.git") else top
@@ -507,8 +507,8 @@ index ae073f5..2f51ca1 100755
      return s or "root"
  
  
-@@ -151,6 +202,17 @@ def store_path(folder):
-     return slug, p
+@@ -164,6 +215,17 @@ def read_only(e):
+         raise Fail(f"Can't change artifacts here: {STORE} is read-only (a sandbox?). Run this outside it.")
  
  
 +def replace(tmp, path):
@@ -525,7 +525,7 @@ index ae073f5..2f51ca1 100755
  class Store:
      """One folder's artifacts: a change holds the folder's lock while open; a read takes none."""
  
-@@ -199,7 +261,7 @@ class Store:
+@@ -211,7 +273,7 @@ class Store:
                  with os.fdopen(fd, "w") as f:
                      json.dump(self.data, f, indent=1)
                      f.write("\n")
@@ -534,7 +534,7 @@ index ae073f5..2f51ca1 100755
          finally:
              if self.lock:
                  fcntl.flock(self.lock, fcntl.LOCK_UN)
-@@ -292,6 +354,9 @@ def gather(src):
+@@ -305,6 +367,9 @@ def gather(src, limits=True):
          dirs[:] = [d for d in dirs if not d.startswith(".") and d != "node_modules"]
          for n in names:
              rel = os.path.relpath(os.path.join(root, n), src)
@@ -544,7 +544,7 @@ index ae073f5..2f51ca1 100755
              if n.startswith(".") or n in SKIP or n.endswith(".error"):
                  continue
              if os.path.splitext(n)[1].lower() not in ALLOWED:
-@@ -392,6 +457,13 @@ def recipe_problems(src, files):
+@@ -405,6 +470,13 @@ def recipe_problems(src, files):
      return out
  
  
@@ -558,7 +558,7 @@ index ae073f5..2f51ca1 100755
  def recipe_parts(dst):
      """The shared recipe view in an installed (or checked) recipe artifact: main.js draws recipe.json natively."""
      shutil.copyfile(RECIPE_VIEW, os.path.join(dst, "recipe-view.js"))
-@@ -578,7 +650,7 @@ def wrap_markup(dst):
+@@ -591,7 +663,7 @@ def wrap_markup(dst):
  def write_mod(src, files, art, mod, agent, machine=None):
      """Installs files as the Herdr app's mod `mod`, replacing the old one in one move."""
      mods = os.path.join(APP, "mods")
@@ -567,7 +567,7 @@ index ae073f5..2f51ca1 100755
          return None
      tmp = os.path.join(mods, f".{mod}.new-{secrets.token_hex(3)}")
      copy_files(src, files, tmp)
-@@ -635,6 +707,8 @@ def stage_theme(stage, light):
+@@ -648,6 +720,8 @@ def stage_theme(stage, light):
                  continue
              p = os.path.join(root, n)
              rel = os.path.relpath(os.path.join(stage, SHIM_NAME), root)
@@ -576,7 +576,7 @@ index ae073f5..2f51ca1 100755
              rel = rel if rel.startswith(".") else "./" + rel
              with open(p) as f:
                  text = f.read()
-@@ -662,7 +736,11 @@ def check_run(stage):
+@@ -675,7 +749,11 @@ def check_run(stage):
          out, err = p.communicate(timeout=CHECK_TIMEOUT)
      except subprocess.TimeoutExpired:
          with contextlib.suppress(OSError):
@@ -589,7 +589,7 @@ index ae073f5..2f51ca1 100755
          with contextlib.suppress(subprocess.TimeoutExpired):
              p.communicate(timeout=5)
          return None
-@@ -696,7 +774,7 @@ def check(src, files, art):
+@@ -709,7 +787,7 @@ def check(src, files, art):
          bad = recipe_problems(src, files)
          if bad:
              return "\n".join(bad[:20]), [], None
@@ -598,7 +598,7 @@ index ae073f5..2f51ca1 100755
          return None, [], None
      specs = {}
      with tempfile.TemporaryDirectory(prefix="herdr-artifact-") as d:
-@@ -717,7 +795,7 @@ def check(src, files, art):
+@@ -730,7 +808,7 @@ def check(src, files, art):
                          "restart Herdr."), [], None
              if code != 0:
                  text = stderr.strip() or stdout.strip() or "herdr-app check failed"
@@ -607,7 +607,7 @@ index ae073f5..2f51ca1 100755
                                   if not l.startswith("check failed:")).strip()
                  return (f"In {look}: {text}" if look == "light" else text), [], None
              specs[look] = stdout
-@@ -1199,10 +1277,11 @@ def pull(aid, machine, version=None):
+@@ -1221,10 +1299,11 @@ def pull(aid, machine, version=None):
      base = f"art-{re.sub(r'[^A-Za-z0-9_-]+', '-', machine)}-{aid}"
      if version:
          # pack --version needs this herdr-artifact there: --on installs it when it differs.
@@ -622,7 +622,7 @@ index ae073f5..2f51ca1 100755
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
          if p.returncode != 0:
              raise Fail(f"Couldn't fetch {aid} from {machine}: {p.stderr.decode().strip() or 'herdr-artifact missing there?'}")
-@@ -1488,7 +1567,7 @@ def cmd_note(o):
+@@ -1518,7 +1597,7 @@ def cmd_note(o):
              if w.returncode == 0:
                  args += ["--image", f"~/{rel}"]
          # Through --on, which installs this herdr-artifact there first.
@@ -631,7 +631,7 @@ index ae073f5..2f51ca1 100755
          try:
              out = json.loads(r.stdout.strip().splitlines()[-1])
          except (ValueError, IndexError):
-@@ -1547,7 +1626,7 @@ def cmd_picture(o):
+@@ -1620,7 +1699,7 @@ def cmd_picture(o):
                  w = subprocess.run(["hc", "file", "write", "--on", o.machine, rel], input=f.read(), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
              if w.returncode != 0:
                  raise Fail(f"Couldn't send the picture to {o.machine}.")
@@ -640,7 +640,7 @@ index ae073f5..2f51ca1 100755
                       "--image", f"~/{rel}", "--json"])
              try:
                  out = json.loads(r.stdout.strip().splitlines()[-1])
-@@ -1921,6 +2000,8 @@ def open_window(o):
+@@ -1994,6 +2073,8 @@ def open_window(o):
      if not shutil.which("herdr-app"):
          return None
      mod = pull(o.id, o.machine) if o.machine else local_mod(o.id)
@@ -649,8 +649,8 @@ index ae073f5..2f51ca1 100755
      if o.tab:
          args = ["herdr-app", "do", "tab.new", "--mod", mod]
      else:
-@@ -2038,12 +2119,14 @@ def preview_start():
-         return port
+@@ -2112,12 +2193,14 @@ def preview_start():
+         return alive
      os.makedirs(STORE, exist_ok=True)
      why = None
 +    # Windows has no sessions: its own process group and no console window, so it outlives this command the same way
@@ -666,16 +666,16 @@ index ae073f5..2f51ca1 100755
          end = time.time() + PREVIEW_WAIT
          while time.time() < end:
              time.sleep(0.1)
-@@ -2166,7 +2249,7 @@ def serve_preview(idle=PREVIEW_IDLE):
+@@ -2257,7 +2340,7 @@ def serve_preview(idle=PREVIEW_IDLE):
      fd, tmp = tempfile.mkstemp(dir=STORE, prefix=".tmp-")
      with os.fdopen(fd, "w") as f:
-         json.dump({"port": srv.server_address[1], "pid": os.getpid()}, f)
+         json.dump({"port": srv.server_address[1], "pid": os.getpid(), "token": token}, f)
 -    os.replace(tmp, PREVIEW_STATE)
 +    replace(tmp, PREVIEW_STATE)
  
      def watch():
          while time.time() - last[0] < idle:
-@@ -2264,6 +2347,9 @@ def cmd_guide(_o):
+@@ -2356,6 +2439,9 @@ def cmd_guide(_o):
  
  # ---- another machine ------------------------------------------------------------------------
  
@@ -685,7 +685,7 @@ index ae073f5..2f51ca1 100755
  # Shepherdr's installer holds every copy of the helpers to other machines (this file, removed by
  # `shepherdr doctor` once the install is whole), as herdr-task's base.sync_held.
  # Its state folder's, or an older installer's in ~/.herdr: either holds.
-@@ -2281,6 +2367,30 @@ def sync_held():
+@@ -2373,6 +2459,30 @@ def sync_held():
      return None
  
  
@@ -716,7 +716,7 @@ index ae073f5..2f51ca1 100755
  def remote(machine, argv):
      """Runs herdr-artifact on the machine that holds the folder, installing it there first."""
      me_ = os.path.realpath(__file__)
-@@ -2288,7 +2398,8 @@ def remote(machine, argv):
+@@ -2380,7 +2490,8 @@ def remote(machine, argv):
          body = f.read()
      digest = hashlib.sha1(body).hexdigest()
      mark = os.path.join(STORE, ".remote", machine)
@@ -726,7 +726,7 @@ index ae073f5..2f51ca1 100755
      try:
          with open(mark) as f:
              installed = f.read().strip() == digest
-@@ -2303,7 +2414,8 @@ def remote(machine, argv):
+@@ -2395,7 +2506,8 @@ def remote(machine, argv):
          r = subprocess.run(["hc", "file", "write", "--on", machine, target], input=body, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
          if r.returncode != 0:
              raise Fail(f"Couldn't install herdr-artifact on {machine}: {r.stderr.decode().strip()}")
@@ -736,7 +736,7 @@ index ae073f5..2f51ca1 100755
          os.makedirs(os.path.dirname(mark), exist_ok=True)
          with open(mark, "w") as f:
              f.write(digest)
-@@ -2311,9 +2423,11 @@ def remote(machine, argv):
+@@ -2403,9 +2515,11 @@ def remote(machine, argv):
      # Held (sync_held): no copy goes; the copy already there runs.
      if not installed and not sync_held():
          install()
