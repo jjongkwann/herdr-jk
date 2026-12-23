@@ -1,12 +1,12 @@
 Subject: Tasks: workers get no task browser (agent-browser, Chrome for Testing); their brief points them to Firefox through firefox-agent
 Owner: shepherdr
-Versions: >=3.1.44
+Versions: >=3.1.46
 
 diff --git a/mods/tasks/bin/herdr_task/browsers.py b/mods/tasks/bin/herdr_task/browsers.py
-index 7b03706..6e771d0 100644
+index 13758c1..f62af98 100644
 --- a/mods/tasks/bin/herdr_task/browsers.py
 +++ b/mods/tasks/bin/herdr_task/browsers.py
-@@ -36,13 +36,11 @@ def browser_path():
+@@ -39,13 +39,11 @@ def browser_path():
  
  
  def browser_line():
@@ -26,7 +26,7 @@ index 7b03706..6e771d0 100644
  
  def idle_ms():
 diff --git a/mods/tasks/bin/herdr_task/launch.py b/mods/tasks/bin/herdr_task/launch.py
-index 201a2d6..14b9d06 100644
+index 367e2e7..966e363 100644
 --- a/mods/tasks/bin/herdr_task/launch.py
 +++ b/mods/tasks/bin/herdr_task/launch.py
 @@ -65,10 +65,7 @@ def own_rules(path):
@@ -41,13 +41,25 @@ index 201a2d6..14b9d06 100644
      return rules
  
  
-@@ -214,9 +211,6 @@ def own_command(path, text, sandboxed=False):
-         at = m.end()
-     if len(words) >= 2 and words[0] == path and words[1] in OWN:
+@@ -230,8 +227,6 @@ def own_command(path, text, sandboxed=False):
+         words[0] = tool_name(words[0], path)
+     if len(words) >= 2 and words[0] == "@herdr-task" and words[1] in OWN:
          return True
--    bp = browser_path()
--    if bp and len(words) >= 2 and words[0] in (bp, "herdr-browser"):
+-    if len(words) >= 2 and words[0] == "@herdr-browser" and browser_path():
 -        return True
-     ap = artifact_path()
-     if sandboxed and len(words) >= 2 and words[0] in (ap, "herdr-artifact") and words[1] in ARTIFACT and "--custom" not in words:
+     if sandboxed and len(words) >= 2 and words[0] == "@herdr-artifact" and words[1] in ARTIFACT and "--custom" not in words:
          return True
+     if sandboxed and len(words) >= 2 and words[0] == "git" and words[1] in GIT:
+@@ -649,9 +644,9 @@ def closing_line(s, task, parent=None, argv=None):
+         text += (" Secrets (keys, tokens, passwords) are used by name, never seen: `herdr-secret ask NAME --why \"…\"` "
+                  "(then end your turn), `herdr-secret run NAME -- <command>`, `herdr-secret list`; these run without asking too.")
+     if argv and agent_key(argv) == "codex":
+-        # #1136 #1142: run in the sandbox, hc can't open Herdr's core and the browser's socket folder is read-only
+-        text += (" Codex's sandbox can't reach Herdr nor write git's data, so give those commands, herdr-browser's (your task's "
+-                 "browser), herdr-artifact's (your proof), `git add`/`git commit` and your review's `hc run`/`hc wait`/`hc read`/"
++        # #1136 #1142: run in the sandbox, hc can't open Herdr's core (no task browser here: herdr-jk's patch)
++        text += (" Codex's sandbox can't reach Herdr nor write git's data, so give those commands, "
++                 "herdr-artifact's (your proof), `git add`/`git commit` and your review's `hc run`/`hc wait`/`hc read`/"
+                  "`hc get`/`hc kill` (its prompt in single quotes) "
+                  "sandbox_permissions \"require_escalated\" from the first try, each as one plain command (no && chains, no $(…), "
+                  "no git options before the verb): then they run without asking.")

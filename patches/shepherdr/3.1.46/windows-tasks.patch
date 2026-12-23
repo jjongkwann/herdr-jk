@@ -1,6 +1,6 @@
 Subject: Tasks on a Windows machine: herdr-task runs there (locks, UTF-8, native remote calls and actions, C:\ folders, a native agent launcher, the process table, review, tick)
 Owner: shepherdr
-Versions: >=3.1.44
+Versions: >=3.1.46
 
 diff --git a/mods/tasks/bin/herdr-task b/mods/tasks/bin/herdr-task
 index 2e63cfd..7a3bca6 100755
@@ -20,7 +20,7 @@ index 2e63cfd..7a3bca6 100755
  sys.dont_write_bytecode = True
  sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 diff --git a/mods/tasks/bin/herdr_task/agents.py b/mods/tasks/bin/herdr_task/agents.py
-index 651770c..8a1cd93 100644
+index d370ef4..9cf9700 100644
 --- a/mods/tasks/bin/herdr_task/agents.py
 +++ b/mods/tasks/bin/herdr_task/agents.py
 @@ -54,10 +54,25 @@ def detail(k):
@@ -50,7 +50,7 @@ index 651770c..8a1cd93 100644
              return True
          # fish keeps the agent its child, in its own process group (#780): the terminal's foreground
          # stays the shell running its launch command (fish -ic "claude …; exec fish -i") the whole
-@@ -919,7 +934,10 @@ def codex_working(k):
+@@ -1114,7 +1129,10 @@ def codex_working(k):
      if not fg.get("pid"):
          return True
      children, started = {}, {}
@@ -63,7 +63,7 @@ index 651770c..8a1cd93 100644
          parts = line.split(None, 7)  # pid, ppid, the five words of lstart, args
          if len(parts) >= 7 and parts[1].isdigit():
 diff --git a/mods/tasks/bin/herdr_task/automations.py b/mods/tasks/bin/herdr_task/automations.py
-index cdaa64b..8a6098d 100644
+index f7eb97e..1c979a6 100644
 --- a/mods/tasks/bin/herdr_task/automations.py
 +++ b/mods/tasks/bin/herdr_task/automations.py
 @@ -1,7 +1,7 @@
@@ -75,7 +75,7 @@ index cdaa64b..8a6098d 100644
  import fnmatch
  import json
  import os
-@@ -497,7 +497,7 @@ def fetch_feed(src):
+@@ -508,7 +508,7 @@ def fetch_feed(src):
      if not src.get("machine"):
          return feed(src["folder"])
      guard(["hc"])
@@ -84,7 +84,7 @@ index cdaa64b..8a6098d 100644
      try:
          r = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=FEED_TIMEOUT_S + 20)
      except subprocess.TimeoutExpired:
-@@ -791,6 +791,8 @@ def cmd_scheduler(args):
+@@ -802,6 +802,8 @@ def cmd_scheduler(args):
          # Updated, or this machine's data moved since: carry on as the new version, on the new paths.
          if script_hash() != started or (not test and WHERE.migrated != on_layout):
              fcntl.flock(me, fcntl.LOCK_UN)
@@ -94,7 +94,7 @@ index cdaa64b..8a6098d 100644
  
  
 diff --git a/mods/tasks/bin/herdr_task/autopilot.py b/mods/tasks/bin/herdr_task/autopilot.py
-index 25d2bbe..2cf05bf 100644
+index 1e4948a..f6bec0c 100644
 --- a/mods/tasks/bin/herdr_task/autopilot.py
 +++ b/mods/tasks/bin/herdr_task/autopilot.py
 @@ -4,7 +4,7 @@ regular Assistant, with its usual permissions."""
@@ -107,7 +107,7 @@ index 25d2bbe..2cf05bf 100644
  import os
  import re
 diff --git a/mods/tasks/bin/herdr_task/base.py b/mods/tasks/bin/herdr_task/base.py
-index d837094..1bcc8e6 100644
+index eefb933..5e731b3 100644
 --- a/mods/tasks/bin/herdr_task/base.py
 +++ b/mods/tasks/bin/herdr_task/base.py
 @@ -4,7 +4,7 @@
@@ -119,7 +119,7 @@ index d837094..1bcc8e6 100644
  import subprocess
  import time
  import zipfile
-@@ -115,7 +115,7 @@ GUARDED = {"hc", "herdr-core", "herdr-app"}
+@@ -122,7 +122,7 @@ GUARDED = {"hc", "herdr-core", "herdr-app"}
  def real_home():
      try:
          return pwd.getpwuid(os.getuid()).pw_dir
@@ -128,7 +128,7 @@ index d837094..1bcc8e6 100644
          return os.path.expanduser("~")
  
  
-@@ -131,7 +131,8 @@ def not_real():
+@@ -138,7 +138,8 @@ def not_real():
      if env.get("HC_SESSION") not in (None, "", "default"):
          return f"HC_SESSION is {env['HC_SESSION']}"
      sock = env.get("HC_SOCKET")
@@ -138,7 +138,7 @@ index d837094..1bcc8e6 100644
          return f"HC_SOCKET is {sock}"
      return None
  
-@@ -158,6 +159,35 @@ def git(cwd, *args):
+@@ -165,6 +166,35 @@ def git(cwd, *args):
      return r.returncode == 0, r.stdout.strip(), r.stderr.strip()
  
  
@@ -175,19 +175,19 @@ index d837094..1bcc8e6 100644
      r = run(["hc", *args, "--json"])
      if r.returncode != 0:
 diff --git a/mods/tasks/bin/herdr_task/cli.py b/mods/tasks/bin/herdr_task/cli.py
-index 296c7dd..d6967bd 100644
+index 776250c..ec21dc3 100644
 --- a/mods/tasks/bin/herdr_task/cli.py
 +++ b/mods/tasks/bin/herdr_task/cli.py
 @@ -10,7 +10,7 @@ import sys
  import time
  
  from . import link
--from .base import bundle, Fail, guard, run, STORE, sync_held, VERSION
-+from .base import bundle, Fail, guard, remote_herdr_task, run, STORE, sync_held, VERSION
+-from .base import bundle, ENTRY, Fail, guard, run, STORE, sync_held, VERSION
++from .base import bundle, ENTRY, Fail, guard, remote_herdr_task, run, STORE, sync_held, VERSION
  from .agents import LINE_MAX, SUMMARY_MAX
  from .launch import cmd_allow, name_tabs
  from .commands import (
-@@ -105,9 +105,10 @@ def remote_run(machine, argv, timeout=None):
+@@ -107,9 +107,10 @@ def remote_run(machine, argv, timeout=None):
          # the person's action: runs there whole even when the link drops, its result read back (SHEP-227, #1055)
          return link.action(machine, argv, install)
      wait = ["--timeout", str(timeout)] if timeout else []
@@ -200,18 +200,18 @@ index 296c7dd..d6967bd 100644
          install()
          r = run(call)
      return r
-@@ -152,6 +153,9 @@ def remote(machine, argv):
+@@ -154,6 +155,9 @@ def remote(machine, argv):
  
  def main():
      argv = sys.argv[1:]
 +    if argv[:1] == ["_agent"]:  # Windows: a task agent's launcher (launch.run_agent); its arguments pass untouched
 +        from .launch import run_agent
 +        return run_agent(argv[1:])
-     if argv[:1] == ["--on"] and len(argv) > 1:
-         try:
-             return remote(argv[1], argv[2:])
+     if argv[:1] == ["--detach"]:
+         # #1211: the window's way to run an action that may outlast its 30 s (an Accept waiting on GitHub's merge)
+         argv = argv[1:]
 diff --git a/mods/tasks/bin/herdr_task/commands.py b/mods/tasks/bin/herdr_task/commands.py
-index 7e87654..31cd1b9 100644
+index ae6c39f..0d71207 100644
 --- a/mods/tasks/bin/herdr_task/commands.py
 +++ b/mods/tasks/bin/herdr_task/commands.py
 @@ -11,6 +11,7 @@ import sys
@@ -222,7 +222,7 @@ index 7e87654..31cd1b9 100644
  from .base import Fail, git, guard, now, run, STORE, stop_note, VERSION
  from .settings import (
      agent_argv, agent_key, bare, merge_policy, review_limits, set_opts, settings_block, settings_for, space_base,
-@@ -798,7 +799,7 @@ def cmd_review(args):
+@@ -1082,7 +1083,7 @@ def cmd_review(args):
      if me and rv.get("reviewer") == me:
          guard(["hc"])
          subprocess.Popen(["sh", "-c", 'sleep 4; hc kill "$1" >/dev/null 2>&1; sleep 2; hc rm "$1" >/dev/null 2>&1', "x", me],
@@ -380,15 +380,10 @@ index c57ca9a..9850698 100644
  
  def news_line(ref, title, line, details, key):
 diff --git a/mods/tasks/bin/herdr_task/home.py b/mods/tasks/bin/herdr_task/home.py
-index e3cb4bc..1cd0bf1 100644
+index 6871c2a..0da9787 100644
 --- a/mods/tasks/bin/herdr_task/home.py
 +++ b/mods/tasks/bin/herdr_task/home.py
-@@ -20,11 +20,12 @@ window, or windows that don't link to each other, each lead as before.
- 
- import json
- import os
-+import platform
- import re
+@@ -25,7 +25,7 @@ import re
  import subprocess
  import threading
  
@@ -397,7 +392,7 @@ index e3cb4bc..1cd0bf1 100644
  from .settings import LOCAL_MACHINE, SETTINGS
  from .output import say
  from .store import is_task_list, read_list, store_files
-@@ -256,9 +257,8 @@ def remote_report(machine, candidates, since, news_only, timeout=40):
+@@ -267,9 +267,8 @@ def remote_report(machine, candidates, since, news_only, timeout=40):
          args += ["--since", str(since)]
      if news_only:
          args.append("--news-only")
@@ -408,17 +403,8 @@ index e3cb4bc..1cd0bf1 100644
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=timeout + 15)
      except subprocess.TimeoutExpired:
          raise Fail("timed out")
-@@ -446,7 +446,7 @@ def home_pass(report, force=False, only=None, to=None):
-     # Its own health to a machine's home Assistant: a window tells its own; the lead, or else whoever reads it, the rest.
-     tells_home = lambda m: m is None or (not (facts.get(key(m)) or {}).get("overview") and mine(m))
-     over_to = "home:local" if lead is None else f"home:{lead}"
--    me_name = None if lead is None else me.get("core_name") or os.uname().nodename
-+    me_name = None if lead is None else me.get("core_name") or platform.node()
-     named = lambda m: m or me_name
-     for m in names:
-         k = key(m)
 diff --git a/mods/tasks/bin/herdr_task/launch.py b/mods/tasks/bin/herdr_task/launch.py
-index 201a2d6..b8f6420 100644
+index 367e2e7..5d24536 100644
 --- a/mods/tasks/bin/herdr_task/launch.py
 +++ b/mods/tasks/bin/herdr_task/launch.py
 @@ -15,7 +15,8 @@ import subprocess
@@ -428,7 +414,7 @@ index 201a2d6..b8f6420 100644
 -from .base import ASK_HOME, ENTRY, Fail, git, hc_json, now, run, WORKTREES
 +from .base import ASK_HOME, ENTRY, Fail, git, hc_json, now, run, STORE, WORKTREES
 +from .compat import DETACH, PY
- from .settings import agent_key, ASSISTANT_TEMPLATES, trust_roots, bare, BRANCH_PATTERN, branch_pattern_problem, keep_review, notes, notes_part, review_limits, settings_block, settings_for
+ from .settings import agent_key, ASSISTANT_TEMPLATES, cli_env, CLAUDE_PROFILE, REVIEW_TOOLS, codex_too_old, codex_update_words, trust_roots, bare, BRANCH_PATTERN, branch_pattern_problem, keep_review, notes, notes_part, review_limits, settings_block, settings_for
  from .templates import instructions
  from .agents import detail, LINE_MAX, live_agents, SUMMARY_MAX
 @@ -54,7 +55,9 @@ def own_path():
@@ -452,7 +438,7 @@ index 201a2d6..b8f6420 100644
  
  
  def artifact_path():
-@@ -796,6 +800,8 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
+@@ -972,6 +976,8 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
      herdr.space, which Herdr gives a pane), herdr.agent, herdr.coordinator (its coordinator's tab,
      which keeps it under a restarted coordinator) and herdr.role=reviewer for a reviewer, kept
      apart from the task's agents. Returns its record."""
@@ -460,8 +446,8 @@ index 201a2d6..b8f6420 100644
 +        message = brief_file(s, task, message, role)
      key = s.key(task)
      cmd = list(resume or argv)
-     if not role:
-@@ -812,8 +818,14 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
+     if agent_key(argv) == "codex" and "--no-daemon" in cmd:
+@@ -995,8 +1001,14 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
      rel = ["--parent", parent, "--outlive-parent"] if parent else ["--no-parent"]
      name = agent_name(s, task, "review" if role else None)
      # HERDR_BROWSER_TASK: which task's browser herdr-browser drives (HERD-57), for it and its children.
@@ -477,7 +463,7 @@ index 201a2d6..b8f6420 100644
      try:
          out = json.loads(r.stdout)
      except ValueError:
-@@ -835,6 +847,52 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
+@@ -1018,6 +1030,52 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
      return a
  
  
@@ -530,7 +516,7 @@ index 201a2d6..b8f6420 100644
  def is_coordinator(k):
      return (k.get("labels") or {}).get("herdr.role") == "coordinator" or k.get("template") in ASSISTANT_TEMPLATES
  
-@@ -892,9 +950,8 @@ def track(s, task, address):
+@@ -1075,9 +1133,8 @@ def track(s, task, address):
      """Watches the agent in the background and records its session as it changes, so a stopped
      task can be resumed later."""
      me = ENTRY
@@ -559,19 +545,20 @@ index 03b795c..0a63698 100644
  import json
  import os
 diff --git a/mods/tasks/bin/herdr_task/link.py b/mods/tasks/bin/herdr_task/link.py
-index 4155d9a..4222f8f 100644
+index c7cbdb5..f48eaca 100644
 --- a/mods/tasks/bin/herdr_task/link.py
 +++ b/mods/tasks/bin/herdr_task/link.py
-@@ -19,7 +19,7 @@ import secrets
- import subprocess
+@@ -20,7 +20,8 @@ import subprocess
+ import sys
  import time
  
 -from .base import run
 +from .base import remote_os, run
++from .compat import DETACH, PY
  
  # What the person does from the window, the web app or a menu: run there whole, result read back.
  ACTIONS = {"add", "start", "done", "accept", "reopen", "unarchive", "edit", "rm", "review", "review-more", "star",
-@@ -39,10 +39,34 @@ unset HC_TERMINAL_ID HC_TERMINAL_SOCKET TERM_PROGRAM
+@@ -42,10 +43,37 @@ unset HC_TERMINAL_ID HC_TERMINAL_SOCKET TERM_PROGRAM
  "$b" "$@" > "$d/$j.out" 2> "$d/$j.err" < /dev/null
  echo $? > "$d/$j.rc.new" && mv "$d/$j.rc.new" "$d/$j.rc"'''
  
@@ -583,7 +570,10 @@ index 4155d9a..4222f8f 100644
 +os.makedirs(d, exist_ok=True)
 +j, b, argv = sys.argv[1], sys.argv[2] or os.path.join(os.path.expanduser("~"), ".local", "bin", "herdr-task"), sys.argv[3:]
 +p = lambda e: os.path.join(d, j + e)
-+open(p(".out"), "w").close()
++try:  # made only once (#1108, as RUN's noclobber): a start whose reply was lost, started again, runs nothing
++    open(p(".out"), "x").close()
++except FileExistsError:
++    sys.exit(0)
 +for n in os.listdir(d):
 +    try:
 +        if os.path.getmtime(os.path.join(d, n)) < time.time() - 3600:
@@ -608,7 +598,7 @@ index 4155d9a..4222f8f 100644
  p = lambda e: os.path.join(d, sys.argv[1] + e)
  if not os.path.exists(p(".rc")):
      print("running" if os.path.exists(p(".out")) else "none")
-@@ -95,8 +119,9 @@ def _say(argv, rc, data):
+@@ -98,8 +126,9 @@ def _say(argv, rc, data):
  
  
  def start(machine, job, argv):
@@ -619,8 +609,30 @@ index 4155d9a..4222f8f 100644
                  os.environ.get("HERDR_TASK_REMOTE_BIN", ""), *argv])
  
  
+@@ -214,16 +243,18 @@ def again(machine, argv, call):
+ # `herdr-task _job <job>` waits for it again (core/pending.js). A person's own terminal runs actions as always.
+ 
+ def local_start(job, argv, entry):
++    # Windows: the job in Python (RUN_NT, whose folder POLL reads there), in a process group of its own
++    there = [*PY, "-I", "-c", RUN_NT] if os.name == "nt" else ["sh", "-c", RUN, "sh"]
+     try:
+-        subprocess.Popen(["sh", "-c", RUN, "sh", job, entry, *argv], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+-                         stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
++        subprocess.Popen([*there, job, entry, *argv], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
++                         stderr=subprocess.DEVNULL, close_fds=True, **DETACH)
+     except OSError as e:
+         return _say(argv, 1, {"error": f"Couldn't start it: {e}"})
+     return None
+ 
+ 
+ def local_poll(job):
+-    r = run([sys.executable, "-c", POLL, job])
++    r = run([*PY, "-I", "-c", POLL, job])  # -I: nothing from the folder it runs in
+     head, _, rest = (r.stdout or "").partition("\n")
+     if r.returncode == 0 and head.strip() == "done":
+         try:
 diff --git a/mods/tasks/bin/herdr_task/machine.py b/mods/tasks/bin/herdr_task/machine.py
-index 8318024..cb96f05 100644
+index 6d4748d..576f35f 100644
 --- a/mods/tasks/bin/herdr_task/machine.py
 +++ b/mods/tasks/bin/herdr_task/machine.py
 @@ -41,6 +41,17 @@ def _run(argv, timeout=10):
@@ -661,10 +673,10 @@ index 8318024..cb96f05 100644
      disks = _disks()
      return {"at": int(time.time() * 1000), "cores": cores, "load": round(load, 2), "cpu": round(load * 100 / cores),
 diff --git a/mods/tasks/bin/herdr_task/machines.py b/mods/tasks/bin/herdr_task/machines.py
-index bd5ec7e..4515971 100644
+index 40133e6..35568c0 100644
 --- a/mods/tasks/bin/herdr_task/machines.py
 +++ b/mods/tasks/bin/herdr_task/machines.py
-@@ -12,10 +12,11 @@ links are normal: a machine reachable from here may not reach back.
+@@ -12,7 +12,7 @@ links are normal: a machine reachable from here may not reach back.
  """
  
  import base64
@@ -673,21 +685,24 @@ index bd5ec7e..4515971 100644
  import hashlib
  import json
  import os
-+import platform
- import re
- import shlex
- import shutil
-@@ -161,10 +162,17 @@ def manifest():
- # what it found. Each file: written beside its place, tried (its --version), the old one kept as
- # <file>.bak, then swapped in one step (os.replace): a herdr-task running there keeps its old file (SHEP-259).
- INSTALL = r'''
--import base64, hashlib, json, os, shutil, subprocess, sys, time
-+import base64, hashlib, json, os, platform, shutil, subprocess, sys, time
+@@ -169,17 +169,20 @@ INSTALL = r'''
+ import base64, hashlib, json, os, platform, shutil, subprocess, sys, time
  x = json.loads(sys.stdin.read())
  H = os.path.expanduser("~")
- P = lambda r: os.path.join(H, r)
-+# Windows: herdr-core reads its templates from %APPDATA%\herdr-core\templates. A junction at the path
-+# every other machine uses (~/.config/herdr-core/templates) lets the same paths reach them there.
+-# #1203: native Windows can't run the helpers (no fcntl): say so in one line, never a traceback.
+-if platform.system() == "Windows":
+-    print(json.dumps({"unsupported": "native Windows isn't supported: run Herdr in WSL there", "os": "Windows",
+-                      "python": sys.version.split()[0], "files": {}, "links": {}}))
+-    sys.exit(0)
+ X = os.environ.get("XDG_CONFIG_HOME") or ""
+ def P(r):
+     # herdr-core's own config there (the role templates) where herdr-core reads it: $XDG_CONFIG_HOME's when set (#1182)
+     if r.startswith(".config/herdr-core/") and X.startswith("/"):
+         return os.path.join(X, r[len(".config/"):])
+     return os.path.join(H, r)
++# Windows: herdr-task runs here too (herdr-jk's windows-tasks patch, so no #1203 refusal). herdr-core reads its
++# templates from %APPDATA%\herdr-core\templates. A junction at the path every other machine uses
++# (~/.config/herdr-core/templates) lets the same paths reach them there.
 +if x["op"] == "install" and os.name == "nt" and os.environ.get("APPDATA") and not os.path.lexists(P(".config/herdr-core/templates")):
 +    t = os.path.join(os.environ["APPDATA"], "herdr-core", "templates")
 +    os.makedirs(t, exist_ok=True)
@@ -696,25 +711,7 @@ index bd5ec7e..4515971 100644
  ''' + layout.PY + r'''
  # Shepherdr's own files (the stamp, the secrets' marks) where they are on that machine: its own
  # folders once its data moved there, else ~/.herdr (SHEP: herdr_task/layout.py).
-@@ -184,7 +192,7 @@ rec = stamp.get("files") or {}
- # where copies come from: never written to.
- source = os.path.isdir(P(".config/herdr-app/mods/tasks/bin/herdr_task"))
- out = {"source": source, "files": {}, "links": {}, "stamp": {k: stamp.get(k) for k in ("version", "from", "at")},
--       "python": sys.version.split()[0], "os": os.uname().sysname, "home": H}
-+       "python": sys.version.split()[0], "os": platform.system(), "home": H}
- for f in x["files"]:
-     p, r = P(f["path"]), rec.get(f["path"]) or {}
-     cur = sha(p)
-@@ -283,7 +291,7 @@ print(json.dumps(out))
- def core_name():
-     """This machine's herdr-core name (what other machines' cores call it by default)."""
-     d = hc_json("server", "status") or {}
--    return (d.get("core") or {}).get("name") or os.uname().nodename
-+    return (d.get("core") or {}).get("name") or platform.node()
- 
- 
- def connected_machines():
-@@ -437,7 +445,7 @@ def _spawn(argv, log):
+@@ -457,7 +460,7 @@ def _spawn(argv, log):
      """A detached herdr-task run, so the scheduler's round never waits on another machine."""
      os.makedirs(STORE, exist_ok=True)
      with open(os.path.join(STORE, log), "a") as out:
@@ -723,33 +720,16 @@ index bd5ec7e..4515971 100644
                           cwd=HOME)
  
  
-@@ -511,7 +519,7 @@ def cmd_sync_auto(names):
- # opens a connection of its own: no ssh, no Tailscale, only herdr-core's links (#967).
- 
- PROBE = r'''
--import json, os, shutil, socket, subprocess, sys, threading
-+import json, os, platform, shutil, socket, subprocess, sys, threading
- o = json.loads(sys.argv[1])
- H = os.path.expanduser("~")
- ''' + layout.PY + r'''
-@@ -527,7 +535,7 @@ def js(text):
-     except Exception:
-         return None
- hc = shutil.which("hc") or (os.path.join(H, ".local/bin/hc") if os.path.isfile(os.path.join(H, ".local/bin/hc")) else None)
--me = {"host": socket.gethostname(), "user": os.environ.get("USER") or os.path.basename(H), "os": os.uname().sysname, "hc": bool(hc), "links": []}
-+me = {"host": socket.gethostname(), "user": os.environ.get("USER") or os.path.basename(H), "os": platform.system(), "hc": bool(hc), "links": []}
- me["home"] = H  # where Herdr names a space "Home" (a space with no name of its own)
- core = (js(sh([hc, "server", "status", "--json"])[1]) or {}).get("core") if hc else None
- me["core"] = core
 diff --git a/mods/tasks/bin/herdr_task/news.py b/mods/tasks/bin/herdr_task/news.py
-index b38fdc0..fa13731 100644
+index 7e8d50c..2d0adc3 100644
 --- a/mods/tasks/bin/herdr_task/news.py
 +++ b/mods/tasks/bin/herdr_task/news.py
-@@ -1,11 +1,12 @@
+@@ -1,12 +1,13 @@
  """News: what changed in a space's tasks, told to its Assistant."""
  
 -import fcntl
 +from .compat import fcntl
+ import html
  import json
  import os
  import re
@@ -759,7 +739,7 @@ index b38fdc0..fa13731 100644
  import time
  from contextlib import contextmanager
  
-@@ -306,6 +307,31 @@ PROMPT = re.compile(r"^\s*[❯›>]\s")   # Claude Code's input line, Codex's
+@@ -396,6 +397,31 @@ PROMPT = re.compile(r"^\s*[❯›>]\s")   # Claude Code's input line, Codex's
  RULE = re.compile(r"^\s*[─━]{8,}")     # Claude Code's box edge
  
  
@@ -791,7 +771,7 @@ index b38fdc0..fa13731 100644
  def screen_raw(address, there=None):
      """Its screen as herdr-core repaints it for a watcher (hc attach --observe: never types or
      resizes), colors and all; '' when it can't be read. there: runs a command on its machine
-@@ -317,9 +343,20 @@ def screen_raw(address, there=None):
+@@ -407,9 +433,20 @@ def screen_raw(address, there=None):
      env = {k: v for k, v in os.environ.items() if k != "HC_TERMINAL_ID"}
      p = subprocess.Popen(["hc", "attach", "--observe", address], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
      out, start, last = b"", time.time(), None
@@ -814,10 +794,10 @@ index b38fdc0..fa13731 100644
                  if not b:
                      break
 diff --git a/mods/tasks/bin/herdr_task/proof.py b/mods/tasks/bin/herdr_task/proof.py
-index 4c49bdf..a931350 100644
+index 8759939..f9aee61 100644
 --- a/mods/tasks/bin/herdr_task/proof.py
 +++ b/mods/tasks/bin/herdr_task/proof.py
-@@ -17,8 +17,8 @@ FEW = 3
+@@ -21,8 +21,8 @@ MARKDOWN = re.compile(r"\.(md|markdown)$", re.I)
  
  def artifacts_of(folder):
      """This folder's artifacts, newest first (herdr-artifact's list for it; the same slug rule)."""
@@ -829,15 +809,15 @@ index 4c49bdf..a931350 100644
          try:
              with open(os.path.join(ARTIFACTS, name + ".json")) as f:
 diff --git a/mods/tasks/bin/herdr_task/queues.py b/mods/tasks/bin/herdr_task/queues.py
-index 76bc5c4..f60074e 100644
+index 4184670..1ada1be 100644
 --- a/mods/tasks/bin/herdr_task/queues.py
 +++ b/mods/tasks/bin/herdr_task/queues.py
 @@ -6,6 +6,7 @@ import re
  import subprocess
  import sys
  
-+from .compat import PY
- from .base import beside_store, ENTRY, Fail, guard, now, STORE
++from .compat import DETACH, PY
+ from .base import beside_store, ENTRY, Fail, guard, HOME, now, STORE
  from .agents import agent_running, live_agents
  from .store import parse_ref, prefixes_in_use, read_list, store_path
 @@ -52,7 +53,7 @@ def ext_state(x):
@@ -849,36 +829,17 @@ index 76bc5c4..f60074e 100644
      guard(["hc"])
      try:
          r = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=60)
-diff --git a/mods/tasks/bin/herdr_task/sandbox.py b/mods/tasks/bin/herdr_task/sandbox.py
-index e14c489..ab7de13 100644
---- a/mods/tasks/bin/herdr_task/sandbox.py
-+++ b/mods/tasks/bin/herdr_task/sandbox.py
-@@ -14,6 +14,7 @@ import json
- import os
- import shutil
- import subprocess
-+import sys
- import time
- 
- from .base import WHERE
-@@ -90,7 +91,7 @@ def check(fresh=False):
-     """None when Codex's sandbox starts here (or isn't used here: not Linux, no codex), else
-     {"error": what bwrap said, "bwrap": its path, "userns": whether AppArmor's switch is on, "at"}.
-     Asked once and kept (CACHE) until what it depends on changes."""
--    if os.uname().sysname != "Linux":
-+    if not sys.platform.startswith("linux"):  # os.uname: none on Windows
-         return None
-     codex = shutil.which("codex")
-     if not codex:
-@@ -155,7 +156,7 @@ def cmd_sandbox(args):
-     from .output import say
-     b = check(fresh=bool(args.check))
-     if not b:
--        say(args, {"ok": True}, "Codex's sandbox starts on this machine." if shutil.which("codex") and os.uname().sysname == "Linux"
-+        say(args, {"ok": True}, "Codex's sandbox starts on this machine." if shutil.which("codex") and sys.platform.startswith("linux")
-             else "Nothing to check: no Codex sandbox on this machine.")
-         return 0
-     say(args, {"ok": False, **b, "notice": notice(b)}, notice(b))
+@@ -226,8 +227,8 @@ def disk_top(path):
+     if not (mine and now() - (d.get("at") or 0) < DISK_TOP_MS) and now() - (d.get("started") or 0) >= DISK_TOP_RETRY_MS:
+         write_disk_top({**(d if mine else {}), "path": path, "started": now()})
+         try:
+-            subprocess.Popen([sys.executable, ENTRY, "_disk-top", path], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+-                             stderr=subprocess.DEVNULL, start_new_session=True)
++            subprocess.Popen([*PY, ENTRY, "_disk-top", path], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
++                             stderr=subprocess.DEVNULL, **DETACH)
+         except OSError:
+             pass
+     return d.get("words") if mine else None
 diff --git a/mods/tasks/bin/herdr_task/scheduler.py b/mods/tasks/bin/herdr_task/scheduler.py
 index 411deaa..8605cc6 100644
 --- a/mods/tasks/bin/herdr_task/scheduler.py
@@ -900,7 +861,7 @@ index 411deaa..8605cc6 100644
      started = r.returncode == 0
      return {"running": started, "started": started, "note": "Started the scheduler." if started else f"Couldn't start the scheduler: {r.stderr.strip()}"}
 diff --git a/mods/tasks/bin/herdr_task/sessions.py b/mods/tasks/bin/herdr_task/sessions.py
-index 5836986..a495786 100644
+index 8aaa3fd..eb7c02e 100644
 --- a/mods/tasks/bin/herdr_task/sessions.py
 +++ b/mods/tasks/bin/herdr_task/sessions.py
 @@ -22,6 +22,9 @@ _table = {"at": None, "children": {}}
@@ -914,10 +875,10 @@ index 5836986..a495786 100644
      if os.path.isdir("/proc/self"):
          for n in os.listdir("/proc"):
 diff --git a/mods/tasks/bin/herdr_task/settings.py b/mods/tasks/bin/herdr_task/settings.py
-index 85a575c..481b369 100644
+index c32c3b7..12c0ad3 100644
 --- a/mods/tasks/bin/herdr_task/settings.py
 +++ b/mods/tasks/bin/herdr_task/settings.py
-@@ -483,7 +483,11 @@ def task_settings(s, t, space=None, argv=None, live=False):
+@@ -662,7 +662,11 @@ def task_settings(s, t, space=None, argv=None, live=False):
              if t.get(f"reviewer_{f}"):
                  rv[f] = t[f"reviewer_{f}"]
          other = {"claude": "codex", "codex": "claude"}.get(agent)
@@ -930,7 +891,7 @@ index 85a575c..481b369 100644
          who, said = want, ""
          if want != agent and cli_here(want) == "signed-out":
              # Signed out here, it would sit at its sign-in screen and never review (#745): the task's own CLI does.
-@@ -513,6 +517,8 @@ def task_settings(s, t, space=None, argv=None, live=False):
+@@ -699,6 +703,8 @@ def task_settings(s, t, space=None, argv=None, live=False):
          cmd = reviewer_command(who, rv.get("model"), rv.get("effort"), folder)
          if cmd:
              text += f"; start it as `{cmd}`"
@@ -940,7 +901,7 @@ index 85a575c..481b369 100644
          must = sets.get("must_fix") or (k.get("must_fix") if k.get("must_fix") in LEVELS else "major")
          add("Must fix", MUST_WORDS[must], must, "task" if "must_fix" in sets else by_layer(s, space, "tasks", "must_fix", must, "major"))
 diff --git a/mods/tasks/bin/herdr_task/store.py b/mods/tasks/bin/herdr_task/store.py
-index 8e00da3..627a542 100644
+index 0cdcb9d..468ef50 100644
 --- a/mods/tasks/bin/herdr_task/store.py
 +++ b/mods/tasks/bin/herdr_task/store.py
 @@ -1,7 +1,7 @@
@@ -952,7 +913,7 @@ index 8e00da3..627a542 100644
  import hashlib
  import json
  import os
-@@ -27,6 +27,8 @@ def locate(path):
+@@ -28,6 +28,8 @@ def locate(path):
      if len(lines) == 2:
          common, top = lines
          main = common[:-5] if common.endswith("/.git") else top
@@ -961,7 +922,7 @@ index 8e00da3..627a542 100644
          return {"folder": main, "kind": "repo", "name": os.path.basename(main) or "/", "common": common}
      name = "~" if path == HOME else (os.path.basename(path) or "/")
      return {"folder": path, "kind": "folder", "name": name, "common": None}
-@@ -47,8 +49,8 @@ def bare_by_mistake(path):
+@@ -48,8 +50,8 @@ def bare_by_mistake(path):
  
  def slug_of(folder):
      # Folders in home drop the home part: ~/dev/app -> dev-app, ~ -> home.
@@ -973,7 +934,7 @@ index 8e00da3..627a542 100644
  
  
 diff --git a/mods/tasks/bin/herdr_task/tick.py b/mods/tasks/bin/herdr_task/tick.py
-index 07c5731..790c716 100644
+index 129c405..1df9a06 100644
 --- a/mods/tasks/bin/herdr_task/tick.py
 +++ b/mods/tasks/bin/herdr_task/tick.py
 @@ -1,7 +1,7 @@
