@@ -22,7 +22,7 @@ The repo holds the `omarchy` layout and its `omarchy-*` mods, plus `patches/`, t
 - **Wallpaper picker.** `super-ctrl-b` picks any wallpaper from any theme. Picking a theme with `super-ctrl-t` brings that theme's first wallpaper, and `super-ctrl-w` cycles the current theme's wallpapers.
 - **See-through panes.** Terminals draw at 86% opacity over the wallpaper with 1.12 line height, tiles and panes have a 12px radius and a 1px frame (2px on the focused pane), and the gaps are 8px.
 - **What needs you stands out.** An agent at work shows its task on a second line, and one waiting on you gets a tinted row with a `Needs you` badge. While the sidebar is open, the top bar names the current space and adds a button that jumps to the next space waiting on you; the folded rail brings the space numbers back.
-- **AI usage always shows Claude, Codex and Antigravity**, in that order, when this machine has their login; agents in the focused tab follow them. Each provider shows a bar and a percent for its first two limits, then the time until the more used limit resets. In a narrow window the resets hide first, then the second bars. Antigravity's quota comes from the file its statusline saves, without a network call. On macOS, Claude's login is read from the Keychain, where Claude Code keeps it fresh.
+- **AI usage always shows Claude, Codex and Antigravity**, in that order, when this machine has their login; agents in the focused tab follow them. Each provider shows a bar and a percent for its first two limits, then the time until the more used limit resets. In a narrow window the resets hide first, then the second bars. Antigravity's quota comes from `agy usage --json` on the machine its pane runs on, and its two bars are the 5-hour and weekly limits of the model group `agy` is set to. On macOS, Claude's login is read from the Keychain, where Claude Code keeps it fresh.
 - **One Git button.** Changes, the commit graph, Review and PRs share one side-panel view with a switch row at the top, so the tab strip has a single Git button.
 - **Pane back / forward.** `super-ctrl-left` and `super-ctrl-right` go back and forward through the panes you focused, across tabs and spaces, like a browser's history.
 - **Keys for macOS.** Spaces, agents and full screen use `super` (⌘) keys, since Ctrl+1…9 switch desktops on macOS. See [Keys](#keys).
@@ -47,6 +47,10 @@ These upstream features were merged by the recent tasks and fitted to the change
 - **Closing the last tab keeps the space.** Closing a space's last tab or pane from the tab strip, a pane header, the agents list, the palette, `super-w`, `ctrl-shift-w` or `ctrl-shift-x` first opens a shell in its latest folder, so the space stays open. Close space still removes it. Typing `exit`, a terminal ended from outside Herdr, an agent shown as Chat ending by itself, the Close buttons inside a Shepherdr chat and Close in a tab's or pane's right-click menu (Herdr's own menu) still close the space.
 - **Settings labels stay on one line.** Settings' buttons and steppers never wrap their labels, and a long font name is cut short and shown whole on hover.
 - **Edge fades on the folded rail.** On the folded sidebar, the spaces and agents lists scroll with the wheel and fade at an edge that has more beyond it, instead of showing a scroll bar.
+- **Antigravity's live quota.** The AI usage bar asks `agy usage --json` (a status call that spends no tokens) on the machine the pane runs on, every 5 minutes like the other providers, instead of the file the agy statusline last saved. The model group `agy` is set to comes first, and the other group's limits are in the popup.
+- **A lighter font picker.** Settings > Look's font list draws the first 40 matches instead of 200; typing narrows it.
+- **Layout and Terminal settings.** Settings > Layout sets the gaps, bar heights, terminal padding, borders and corners, and which parts show (top bar, AI usage, tabs, the sidebar and its lists and buttons); **More room** makes gaps, bars and frames smaller at once, and Reset puts every switch back. The layout as written stays the default: 8px gaps, 1px frames and 12px rounded corners. Settings > Terminal sets line height, letter spacing, scroll speed, minimum contrast, ligatures, the scrollbar, copy on select and whether programs may copy. Shortcuts, under the pages in Settings' list, opens the Keybindings list.
+- **A shortcut editor.** Click a key in the Keybindings list (`super-k`) to change it or switch it off: press the new keys, then Save or Enter. It warns when the key is already taken, when terminal programs use it, or when the desktop may take a Super key, and Undo last change reverts the last 50 changes one by one. Actions with no key are listed under Without a key, with "Add a key". A numbered run like `alt-1…9` opens into single rows when clicked. The command palette shows the key that works in this layout next to each entry.
 - **Terminal IDs on hover.** Agent rows, sub-agent rows and tabs show their terminal IDs (`t7`, or `vps/t7` on another machine) in their tooltips. An agent row on another machine still names the machine.
 
 ### Mods it expects
@@ -75,7 +79,7 @@ The agent copies the layout, mods, themes and wallpapers into `~/.config/herdr-a
 
 > [!NOTE]
 > Some mods use the network or run programs:
-> - `omarchy-ai-usage` reads the local login files of your AI agents (Claude, Codex, Copilot, OpenCode and Pi) and, on macOS, Claude Code's Keychain entry with `security`. It uses the tokens to get your usage from each provider's API. Antigravity's quota is read from `~/.gemini/antigravity-cli/quota-cache.json`.
+> - `omarchy-ai-usage` reads the local login files of your AI agents (Claude, Codex, Copilot, OpenCode and Pi) and, on macOS, Claude Code's Keychain entry with `security`. It uses the tokens to get your usage from each provider's API. For Antigravity it runs `agy usage --json` through a login shell (`bash -lc`; on Windows, `agy` itself), on the machine the pane runs on, and reads `agy`'s `settings.json` there for the selected model.
 > - `omarchy-spaces`, `omarchy-files` and `omarchy-changes` run `git` in your folders. The commit graph in `omarchy-changes` also runs `find` to look for repos in a folder that is not one.
 > - `omarchy-tabs` and `omarchy-pane` run `python3` to read and restore pane trees and sizes.
 > - `omarchy-voice` records the microphone. It builds its live helper with `swiftc`, and runs `whisper-cli`, `ffmpeg`, `hc` and `osascript` (to save and restore the clipboard). Everything stays on this computer.
@@ -161,6 +165,8 @@ These are the keys in [`keys.json`](keys.json). They work only in the Omarchy la
 | `ctrl-shift-m` | Open the mod manager |
 
 Moving between panes is Herdr's own default, `super-alt` arrows; this repo doesn't bind it.
+
+To change a key, open the Keybindings list (`super-k`), click the key and press the new one. It says what else already uses the key, and Undo last change puts the old key back. The change is written to `~/.config/herdr-app/keys.json`.
 
 ## What is inside
 

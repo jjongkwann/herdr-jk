@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { describe, fold, shown } from '../mods/omarchy-keys/describe.js';
+import { describe, fold, shown, unbound } from '../mods/omarchy-keys/describe.js';
 
 test('names actions by type in plain English', () => {
   assert.deepEqual(describe('tab.select:3'), { group: 'Tabs', label: 'Go to tab 3' });
@@ -69,4 +69,15 @@ test('shows control bytes in caret notation', () => {
   assert.equal(shown('send:\u001bb'), 'send:^[b');
   assert.equal(shown('send:\u0015'), 'send:^U');
   assert.equal(shown('tab.select:1…9'), 'tab.select:1…9');
+});
+
+test('keeps a run the person opened as single rows', () => {
+  const list = [1, 2].map(n => ({ section: 's', keys: `alt-${n}`, action: `tab.select:${n}` }));
+  assert.equal(fold(list, (_k, base) => base === 'alt-').length, 2);
+});
+
+test('lists actions without a key, leaving out ones the layout replaces', () => {
+  const free = unbound([{ action: 'tab.new' }]);
+  assert.ok(free.includes('space.new'));
+  for (const no of ['tab.new', 'terminal', 'app.palette']) assert.ok(!free.includes(no));
 });

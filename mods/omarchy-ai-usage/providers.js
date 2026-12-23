@@ -67,24 +67,65 @@ export const PROVIDERS = {
           { short: k === "premium_interactions" ? "mo" : label[k], long: `Monthly ${label[k]} requests`, monthly: true }));
     },
   },
-  // No quota endpoint of its own: the numbers are the ones the agy statusline last saved.
-  antigravity: {
-    name: "Antigravity",
-    color: "#3186FF",
-    async usage(c) {
-      const buckets = [["gemini-5h", 5 * H], ["gemini-weekly", 7 * DAY], ["gemini-argon-wtu-weekly", 7 * DAY, "argon"], ["3p-5h", 5 * H, "3p"], ["3p-weekly", 7 * DAY, "3p"]];
-      return buckets.filter(([k]) => typeof c.quota[k]?.remaining_fraction === "number").map(([k, span, scope]) => {
-        const q = c.quota[k];
-        // A window whose reset has passed since the save started over.
-        const used = Date.parse(q.reset_time) < Date.now() ? 0 : (1 - q.remaining_fraction) * 100;
-        const w = win(span, used, q.reset_time);
-        return scope ? { ...w, short: `${w.short} ${scope}`, long: `${w.long} (${scope})` } : w;
-      });
-    },
-  },
+  // Read through `agy usage` rather than an HTTP call: see antigravityUsage.
+  antigravity: { name: "Antigravity", color: "#3186FF" },
 };
 
-const AGY_CACHE = ".gemini/antigravity-cli/quota-cache.json";
+// Antigravity (`agy`): `agy usage --json` reports the quota its own /usage shows, run on the machine
+// the pane is on, where agy keeps and renews its login. Each model group (Gemini; Claude and GPT) has a
+// 5-hour and a weekly limit. The group holding the model agy is set to comes first, so the bar's two
+// meters are its 5h and 7d; the popup lists the other group's too.
+const AGY_SETTINGS = ".gemini/antigravity-cli/settings.json";
+const AGY_SPAN = { "5h": 5 * H, weekly: 7 * DAY };
+// A login shell, so agy is on PATH; its settings.json follows the usage JSON's line.
+const AGY_SCRIPT = `out=$(agy usage --json) || { printf %s "$out" >&2; exit 1; }; printf "%s\\n" "$out"; cat "$HOME/${AGY_SETTINGS}" 2>/dev/null; exit 0`;
+
+// A window no one has used yet resets at 1970-01-01, which is no reset time.
+const agyReset = t => (Date.parse(t) > 0 ? t : null);
+
+export function antigravityWindows(usage, model) {
+  const groups = usage?.command?.data?.groups;
+  if (!Array.isArray(groups)) throw new Error("agy usage gave no quota");
+  // The groups list their models under other names than settings.json's ("Gemini 4 Argon (Medium)"
+  // in "Gemini Models"), so the model's first word picks its group: Gemini, Claude or GPT.
+  const family = typeof model === "string" ? model.trim().split(/[\s-]/)[0].toLowerCase() : "";
+  const inUse = g => Boolean(family) && String(g?.name ?? "").toLowerCase().split(/\s+/).includes(family);
+  const ordered = [...groups.filter(inUse), ...groups.filter(g => !inUse(g))];
+  return ordered.flatMap((g, i) => {
+    const name = String(g?.name ?? "").replace(/\s+models$/i, "").trim() || "Antigravity";
+    return (Array.isArray(g?.buckets) ? g.buckets : [])
+      .filter(b => AGY_SPAN[b?.window] && Number.isFinite(b.remaining_fraction))
+      .sort((a, b) => AGY_SPAN[a.window] - AGY_SPAN[b.window])
+      .map(b => {
+        const w = win(AGY_SPAN[b.window], (1 - b.remaining_fraction) * 100, agyReset(b.reset_time));
+        return { ...w, short: i ? `${w.short} ${name.split(" ")[0]}` : w.short, long: `${name} ${w.long.toLowerCase()}` };
+      });
+  });
+}
+
+// On a Windows Herdr, bash is WSL's, which has no agy: agy runs directly and its settings are read as a file.
+async function agyOutput(machine) {
+  if (!machine && platform() === "windows") {
+    const r = await exec("agy", ["usage", "--json"], { timeout: 30000 });
+    const settings = r?.code === 0 ? await readTextFile(`${home()}/${AGY_SETTINGS}`).catch(() => null) : null;
+    return { ...r, stdout: `${(r?.stdout ?? "").trim()}\n${settings ?? ""}` };
+  }
+  return exec("bash", ["-lc", AGY_SCRIPT], { on: machine, timeout: 30000 });
+}
+
+async function antigravityUsage(machine) {
+  const r = await agyOutput(machine);
+  const out = r?.stdout ?? "";
+  if (r?.code !== 0) {
+    const why = (r?.stderr || out).trim().split("\n").pop();
+    throw new Error(r?.code === 127 ? `agy not found${machine ? ` on ${machine}` : ""}` : `agy usage failed${why ? `: ${why}` : ""}`);
+  }
+  const nl = out.indexOf("\n");
+  let usage, settings = null;
+  try { usage = JSON.parse(nl < 0 ? out : out.slice(0, nl)); } catch { throw new Error("agy usage gave no quota"); }
+  try { settings = JSON.parse(out.slice(nl + 1)); } catch { /* no settings: keep agy's group order */ }
+  return antigravityWindows(usage, settings?.model);
+}
 
 // Multi-provider harnesses: which provider they use, and where their logins live.
 const HARNESS = {
@@ -145,11 +186,6 @@ async function creds(src) {
     if (!token) throw new Error("no GitHub Copilot login in ~/.config/github-copilot");
     return { token };
   }
-  if (f.antigravity) {
-    const quota = (await json(AGY_CACHE))?.quota;
-    if (!quota) throw new Error("no quota saved by the agy statusline yet");
-    return { quota };
-  }
   const e = (await json(HARNESS[f.harness].auth))?.[f.entry];
   if (e?.type !== "oauth") throw new Error(`no ${f.entry} login in ${f.harness}`);
   return { token: src.provider === "copilot" ? e.refresh : e.access, account: e.accountId, expires: e.expires };
@@ -190,7 +226,12 @@ export async function sourcesFor(v, claudeDirOf) {
   }
   if (key === "codex") return [{ id: "codex", provider: "codex", agent, label: "codex", sub: "ChatGPT plan", icon, tint, from: { codex: true } }];
   if (key === "copilot") return [{ id: "copilot", provider: "copilot", agent, label: "copilot", sub: "GitHub Copilot", icon, tint, from: { copilot: true } }];
-  if (key === "antigravity") return [{ id: "antigravity", provider: "antigravity", agent, label: "agy", sub: "saved by the agy statusline", icon, tint, from: { antigravity: true } }];
+  if (key === "antigravity") {
+    // "<machine>/<id>" is a terminal on another machine: agy is asked there.
+    const slash = v.terminal?.indexOf("/") ?? -1;
+    const machine = slash > 0 ? v.terminal.slice(0, slash) : null;
+    return [{ id: `antigravity.${machine ?? "local"}`, provider: "antigravity", agent, label: "agy", sub: machine ? `agy on ${machine}` : "agy", icon, tint, from: { antigravity: machine } }];
+  }
   const h = HARNESS[key];
   if (!h) return [labelled(v)];
   const entry = await h.pick();
@@ -204,9 +245,9 @@ export async function sourcesFor(v, claudeDirOf) {
   return [{ id: `${key}.${provider}`, provider, agent, label: key, sub: `via ${entry}`, icon, tint, from: { harness: key, entry } }];
 }
 
-// Shown whatever the tab holds: each of these agents this machine has a login (or saved quota) for.
+// Shown whatever the tab holds: each of these agents this machine has a login (agy: its settings) for.
 export async function alwaysSources(programs) {
-  const login = { claude: () => hasClaudeLogin(`${home()}/.claude`), codex: () => json(".codex/auth.json"), antigravity: () => json(AGY_CACHE) };
+  const login = { claude: () => hasClaudeLogin(`${home()}/.claude`), codex: () => json(".codex/auth.json"), antigravity: () => json(AGY_SETTINGS) };
   const out = [];
   for (const [key, has] of Object.entries(login)) {
     const program = programs.find(p => p.key === key);
@@ -216,6 +257,7 @@ export async function alwaysSources(programs) {
 }
 
 export async function fetchUsage(src) {
+  if (src.provider === "antigravity") return antigravityUsage(src.from.antigravity);
   const c = await creds(src);
   if (c.expires && c.expires < Date.now()) throw new Error(`token expired, use ${src.agent} to refresh it`);
   return PROVIDERS[src.provider].usage(c);

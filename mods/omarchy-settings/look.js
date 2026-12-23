@@ -211,7 +211,7 @@ function fontButton(view, t, which, family) {
 
 function fontList(view, t, which, def) {
   const q = view.filter.toLowerCase();
-  const matches = fonts().filter((f) => f.toLowerCase().includes(q)).slice(0, 200);
+  const matches = fonts().filter((f) => f.toLowerCase().includes(q)).slice(0, 40);
   const choose = (name, cx) => {
     view.change((p) => {
       if (name === null) delete p[which];

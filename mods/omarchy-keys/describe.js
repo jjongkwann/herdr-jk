@@ -27,6 +27,10 @@ const FIXED = {
   "app.palette": ["Dialogs", "Command palette"], "app.settings": ["Dialogs", "Settings"], "app.help": ["Dialogs", "Help"],
   "layout.switch": ["Look", "Switch layout"], "omarchy-bar.next-wallpaper": ["Look", "Next wallpaper"],
   "omarchy-bar.fullscreen": ["Look", "Enter or leave full screen"],
+  "terminal.search": ["Terminal", "Search in the terminal"],
+  "layout.toggle:sidebar": ["Look", "Show or hide sidebar"], "layout.toggle:panel": ["Look", "Show or hide side panel"],
+  "layout.toggle:topbar": ["Look", "Show or hide top bar"], "mod.open:omarchy-themes": ["Dialogs", "Open theme picker"],
+  "mod.open:omarchy-settings": ["Dialogs", "Open settings"], "mod.open:omarchy-mod-manager": ["Dialogs", "Open mod manager"],
   "app.zoom_in": ["Look", "Zoom in"], "app.zoom_out": ["Look", "Zoom out"], "app.zoom_reset": ["Look", "Reset zoom"],
   "app.quit": ["App", "Quit Herdr"], "app.hide": ["App", "Hide Herdr"], "app.hide_others": ["App", "Hide other apps"],
   "app.reset": ["App", "Reset to the default screen"],
@@ -42,6 +46,15 @@ const SEND = {
   "\u0001": "Move to line start", "\u0005": "Move to line end",
   "\u0017": "Delete word before cursor", "\u0015": "Delete to line start",
 };
+
+// Herdr's own versions of what the Omarchy layout does its own way, and DevTools while the browser is off.
+const REPLACED = new Set(["terminal", "app.palette", "app.settings", "app.help", "tab.close", "pane.close", "omarchy-pane.devtools"]);
+
+// Actions worth a key that have none yet.
+export function unbound(list) {
+  const used = new Set(list.map((k) => k.action));
+  return Object.keys(FIXED).filter((a) => !used.has(a) && !REPLACED.has(a));
+}
 
 export function describe(action) {
   if (FIXED[action]) return { group: FIXED[action][0], label: FIXED[action][1] };
@@ -64,11 +77,13 @@ export function describe(action) {
 export const shown = (action) => action.replace(/[\u0000-\u001f]/g, (c) => `^${String.fromCharCode(c.charCodeAt(0) + 64)}`);
 
 // alt-1 tab.select:1 ... alt-9 tab.select:9 -> one row "alt-1…9", "tab.select:1…9".
-export function fold(list) {
+// `open(k, keyBase)` keeps a run as single rows.
+export function fold(list, open = () => false) {
   const out = [];
   for (const k of list) {
     const km = k.keys.match(/^(.*-)(\d)$/), am = k.action.match(/^(.*:)(\d)$/);
     const last = out[out.length - 1];
+    if (km && open(k, km[1])) { out.push(k); continue; }
     if (km && am && km[2] === am[2] && last?.run && last.keyBase === km[1] && last.actBase === am[1] && last.to + 1 === +km[2]) {
       last.to = +km[2];
       last.keys = `${km[1]}${last.from}…${last.to}`;
