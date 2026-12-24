@@ -207,6 +207,11 @@ function scratch() {
   fs.cpSync(real.home, t.home, { recursive: true, filter: (src) => !RUNTIME.has(relative(real.home, src).replaceAll("\\", "/")) });
   // The tools as ~/.local/bin holds them. A symlink needs admin rights to make, so its target is copied.
   for (const { name } of TOOLS) fs.copyFileSync(fs.realpathSync(join(real.bin, name)), join(t.bin, name));
+  // ~/.local/bin/herdr-artifact is a launcher that runs ../share/herdr/artifacts/bin/herdr-artifact. Shepherdr's
+  // machines sync puts that folder there, not an apply, so it comes from the live machine too. Without it there,
+  // the check by name fails here as the live call would.
+  const share = join("share", "herdr", "artifacts"), realShare = join(dirname(real.bin), share);
+  if (fs.existsSync(realShare)) fs.cpSync(realShare, join(dirname(t.bin), share), { recursive: true, dereference: true });
   console.log(`Scratch home: ${t.home}`);
 }
 
@@ -257,7 +262,8 @@ function checkTools(t) {
     tryIt(`${name} by path`, join(t.home, dir, name), verb[name]);
     tryIt(`${name} by name`, name, verb[name]);
   }
-  // ~/.local/bin/herdr-artifact is a symlink here: what its shim will run.
+  // What the live shim runs: ~/.local/bin/herdr-artifact, a plain launcher (Windows' RedirectionGuard blocks the
+  // symlink Shepherdr makes), and through it the copy in ~/.local/share/herdr/artifacts.
   tryIt("python through the real ~/.local/bin/herdr-artifact", "python", ["-X", "utf8", join(live().bin, "herdr-artifact"), "--help"]);
   return rows;
 }
