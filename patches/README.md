@@ -8,7 +8,7 @@ Fixes made to installed copies of mods and tools this repo doesn't own: Shepherd
 
 ## Patches
 
-Install root for every row: `~/.config/herdr-app`. Every Shepherdr patch below is made for 3.1.46 (ported on 2026-12-23), and all of them apply on a scratch 3.1.46 install: a copy of this Mac's 3.1.44 install updated with `shepherdr update --root`, then patched as under the update below (`node scripts/patches.mjs status`, `bin/sync-shared --check` and `shepherdr doctor --root` all pass there). Until the update the install is 3.1.44, so `status` reports them as not applicable. The install gets them with the update: see [After the update to Shepherdr 3.1.46](#after-the-update-to-shepherdr-3146).
+Install root for every row: `~/.config/herdr-app`. Every Shepherdr patch below is made for 3.1.46 (ported on 2026-12-23). This Mac's install was updated to 3.1.46 on 2026-12-23 and has all of them: `node scripts/patches.mjs status` reports each as applied. win-pc got the same package through `scripts/win-pc.mjs` on 2026-12-24. Before the update, the patches were proven on a scratch 3.1.46 install: a copy of this Mac's install, 3.1.44 at the time, updated with `shepherdr update --root`, then patched as under the update below (`node scripts/patches.mjs status`, `bin/sync-shared --check` and `shepherdr doctor --root` all passed there). The steps are in [After the update to Shepherdr 3.1.46](#after-the-update-to-shepherdr-3146). They don't apply to Shepherdr 3.2, which removes the Herdr-window layout and its mods: most files these patches change are gone by 3.2.34.
 
 | Patch | Target | Made against | What it changes, and why | Upstream |
 | --- | --- | --- | --- | --- |
